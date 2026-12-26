@@ -20,6 +20,10 @@ MAX_ATTEMPTS = 4
 LOCK_SECONDS = 150
 WORKER_HEADER = "X-Worker-Key"
 
+# Steps that finish a claim run before steps that start another one.
+PRIORITY = {"adjudicate": 0, "push_core": 1, "fetch_policy": 2, "read_document": 3, "explain": 4}
+BULK_DELAY = 10
+
 Handler = Callable[[dict[str, Any]], None]
 OnFinished = Callable[[Connection, dict[str, Any], Exception | None], None]
 _wake = threading.Event()
@@ -29,10 +33,12 @@ class PermanentError(Exception):
     """Retrying will not help."""
 
 
-def enqueue(db: Connection, kind: str, claim_id: UUID | str | None, **payload: Any) -> None:
+def enqueue(db: Connection, kind: str, claim_id: UUID | str, **payload: Any) -> None:
+    """Add a job. Bulk-loaded claims wait behind newly received ones."""
     db.execute(
-        "insert into jobs (kind, claim_id, payload) values (%s, %s, %s)",
-        (kind, claim_id, Jsonb(payload)),
+        "insert into jobs (kind, claim_id, payload, priority) select %s, id, %s,"
+        " %s + case when source = 'pack' then %s else 0 end from claims where id = %s",
+        (kind, Jsonb(payload), PRIORITY[kind], BULK_DELAY, claim_id),
     )
 
 
@@ -53,7 +59,7 @@ def _take() -> dict[str, Any] | None:
                 select id from jobs
                 where (status = 'queued' and run_after <= now())
                    or (status = 'running' and locked_until < now())
-                order by run_after, id
+                order by priority, id
                 for update skip locked limit 1
             )
             returning *
@@ -152,7 +158,7 @@ def _call_worker() -> None:
     try:
         # The worker keeps running after this short wait ends.
         httpx.post(
-            f"{settings.public_url}/api/internal/work",
+            f"{settings.base_url}/api/internal/work",
             headers=headers,
             timeout=httpx.Timeout(5.0, read=0.3),
         )

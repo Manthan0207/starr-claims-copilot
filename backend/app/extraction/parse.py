@@ -98,14 +98,18 @@ def _bill_items(reader: _Reader) -> tuple[BillItem, ...]:
         # Some scans join the item and its amount into one line of text.
         joined = re.match(r"^(\D+?)\s*([\d,]+[.,]\d\d)$", text)
         if joined and (amount := find_amount(joined[2])) is not None:
-            items.append(BillItem(split_name(joined[1]), amount, item.line.box, item.line.score))
+            items.append(
+                BillItem(
+                    split_words(joined[1].strip(" .:")), amount, item.line.box, item.line.score
+                )
+            )
             continue
         value = layout.right_of(item)
         amount = find_amount(value.line.text) if value else None
         if value and amount is not None:
             box = join_boxes(item.line.box, value.line.box)
             score = min(item.line.score, value.line.score)
-            items.append(BillItem(text.strip(" .:"), amount, box, score))
+            items.append(BillItem(split_words(text.strip(" .:")), amount, box, score))
     return tuple(items)
 
 

@@ -207,6 +207,9 @@ function NetworkChoice({ detail, onChange }: { detail: ClaimDetail; onChange: (n
         <span>
           {text}
           {source === "officer" && " (set by an officer)"}
+          {detail.adjudication?.result.ruleset_version === "2026.1" && (
+            <small>Affects co-pay only for admissions from 1 Jan 2027</small>
+          )}
         </span>
       </div>
       {status === "ready" && (

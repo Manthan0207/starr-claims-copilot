@@ -17,6 +17,7 @@ def test_bill_is_read_on_tilted_pages(tilt):
     assert data.get("bill_number") == "APO/2026/10001"
     assert (data.get("room_rate"), data.get("room_days")) == ("5000", "2")
     assert [item.amount for item in data.items] == [10_000, 2_000, 3_000, 250]
+    assert data.items[1].description == "Nursing charges"
     assert problems(data) == []
 
 

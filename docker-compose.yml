@@ -1,0 +1,39 @@
+# On-prem install: the app, its database and all files stay on this machine.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: claims
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-claims-local}
+      POSTGRES_DB: claims
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U claims"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://claims:${DB_PASSWORD:-claims-local}@db:5432/claims
+      STORAGE_BACKEND: local
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET in .env}
+      CORE_URL: ${CORE_URL:-https://d1zpa9eaxy19y4.cloudfront.net}
+      CORE_USERNAME: ${CORE_USERNAME:-sandbox}
+      CORE_PASSWORD: ${CORE_PASSWORD:?Set CORE_PASSWORD in .env}
+      # Leave empty to keep every document inside the network.
+      GEMINI_API_KEY: ${ONPREM_GEMINI_API_KEY:-}
+      ENABLE_EVAL_HOOK: ${ENABLE_EVAL_HOOK:-false}
+      WORKER_MODE: thread
+    volumes:
+      - files:/srv/.data
+    ports:
+      - "8080:8000"
+
+volumes:
+  database:
+  files:

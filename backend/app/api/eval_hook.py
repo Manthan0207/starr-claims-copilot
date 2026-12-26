@@ -23,8 +23,8 @@ class HookClaim(BaseModel):
 
 
 def _base_url(request: Request) -> str:
-    if public_url := get_settings().public_url:
-        return public_url.rstrip("/")
+    if base_url := get_settings().base_url:
+        return base_url
     scheme = request.headers.get("x-forwarded-proto", request.url.scheme)
     host = request.headers.get("x-forwarded-host", request.url.netloc)
     return f"{scheme}://{host}"

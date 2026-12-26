@@ -36,7 +36,7 @@ from app.services.jobs import PermanentError
 from app.services.serialise import page_from_json, page_to_json, plain, policy_from_json
 from app.services.storage import get_storage
 
-READER_VERSION = "1"
+READER_VERSION = "2"
 GATHER_JOBS = ("read_document", "fetch_policy")
 
 

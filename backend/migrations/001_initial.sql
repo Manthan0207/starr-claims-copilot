@@ -138,6 +138,8 @@ create table if not exists jobs (
     claim_id uuid references claims on delete cascade,
     payload jsonb not null default '{}',
     status text not null default 'queued' check (status in ('queued', 'running', 'done', 'dead')),
+    -- Lower numbers run first.
+    priority int not null,
     attempts int not null default 0,
     run_after timestamptz not null default now(),
     locked_until timestamptz,
@@ -145,7 +147,7 @@ create table if not exists jobs (
     created_at timestamptz not null default now(),
     finished_at timestamptz
 );
-create index if not exists jobs_open on jobs (run_after) where status in ('queued', 'running');
+create index if not exists jobs_open on jobs (priority, id) where status in ('queued', 'running');
 create index if not exists jobs_claim on jobs (claim_id, kind, status);
 
 create table if not exists step_timings (

@@ -33,6 +33,16 @@ class Settings(BaseSettings):
     worker_mode: str = "thread"
     worker_threads: int = 2
     public_url: str = ""
+    # Set by Vercel to the production domain, without a scheme.
+    vercel_project_production_url: str = ""
+
+    @property
+    def base_url(self) -> str:
+        """The public address of this app, or an empty string when unknown."""
+        if self.public_url:
+            return self.public_url.rstrip("/")
+        host = self.vercel_project_production_url
+        return f"https://{host}" if host else ""
 
 
 @lru_cache

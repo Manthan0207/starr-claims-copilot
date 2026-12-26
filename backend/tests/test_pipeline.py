@@ -175,6 +175,19 @@ def test_stopped_worker_is_replaced(client, files, db):
     assert finish(client, url)["status"] == "ready"
 
 
+def test_new_claims_run_before_bulk_loaded_ones(client, files, db):
+    submit(client, files, "BULK")
+    with db() as connection:
+        connection.execute("update jobs set priority = priority + %s", (jobs.BULK_DELAY,))
+    submit(client, files, "CLM1")
+    first = jobs._take()
+    with db() as connection:
+        found = connection.execute(
+            "select claim_ref from claims where id = %s", (first["claim_id"],)
+        ).fetchone()
+    assert found["claim_ref"] == "CLM1"
+
+
 def test_officer_override_reaches_the_core_once(client, files, core, db):
     log_in(client)
     finish(client, submit(client, files))
