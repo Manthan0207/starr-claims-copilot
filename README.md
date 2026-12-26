@@ -68,7 +68,7 @@ Run with `uv run python -m evals.run`. The full report, with every case, is in [
 
 | | Result |
 |---|---|
-| Reading all pages of a claim, times added up | 29 s median, 40 s longest, on a laptop reading 4 pages at once |
+| Reading all pages of a claim, times added up | 21 s median, 29 s longest, on a laptop reading 4 pages at once |
 | Rules and fraud checks | Under 1 ms |
 | Reading cost | ₹0 for clear pages: OCR runs on our own server |
 | Model cost | About ₹0.14 a claim at paid prices, mostly clause explanations. Measured on 34 claims, at ₹90 to the dollar. The demo uses the free tier |
