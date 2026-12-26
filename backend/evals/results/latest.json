@@ -1,6 +1,6 @@
 {
   "date": "2026-12-26",
-  "code_version": "838a2a4",
+  "code_version": "2c1e388",
   "gold_set": {
     "claims": 20,
     "decision_accuracy": 1.0,
@@ -21,9 +21,9 @@
       "false_alarms": 0
     },
     "latency_ms": {
-      "read_documents_median": 22766,
-      "read_documents_max": 35341,
-      "rules_and_fraud_median": 0.6
+      "read_documents_median": 37327,
+      "read_documents_max": 50521,
+      "rules_and_fraud_median": 0.5
     }
   },
   "change_request": {
@@ -54,9 +54,9 @@
         "false_alarms": 0
       },
       "latency_ms": {
-        "read_documents_median": 12172,
-        "read_documents_max": 16163,
-        "rules_and_fraud_median": 0.5
+        "read_documents_median": 18778,
+        "read_documents_max": 26193,
+        "rules_and_fraud_median": 0.4
       }
     },
     "gold_set_unchanged": true,

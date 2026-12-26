@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from app.api.security import hash_password
 from app.core.soap import CoreStatus, CoreUnavailableError, PolicyNotFoundError, Submission
 from app.extraction import ocr
+from app.llm.gemini import ModelUnavailableError
 from app.main import Website, app
 from app.rules.models import Plan, Policy
 from app.services import core_link, jobs, pipeline
@@ -250,6 +251,24 @@ def test_workbench_needs_a_login(client):
     for path in ("/api/claims", "/api/metrics", "/api/audit"):
         assert client.get(path).status_code == 401
     assert client.post("/api/internal/work").status_code == 403
+
+
+def test_explanation_is_retried_when_the_model_is_busy(client, files, db, monkeypatch):
+    def busy(*args):
+        raise ModelUnavailableError("busy")
+
+    monkeypatch.setattr(pipeline, "explain", busy)
+    monkeypatch.setattr(pipeline, "is_enabled", lambda: True)
+    monkeypatch.setattr(pipeline, "read_with_model", busy)
+    assert finish(client, submit(client, files))["status"] == "ready"
+    with db() as connection:
+        job = connection.execute(
+            "select status, run_after > now() + interval '30 seconds' as waits from jobs"
+            " where kind = 'explain'"
+        ).fetchone()
+        saved = connection.execute("select source, items from explanations").fetchone()
+    assert job == {"status": "queued", "waits": True}
+    assert saved["source"] == "rules" and saved["items"]["clauses"]
 
 
 def test_website_links_open_directly(tmp_path):

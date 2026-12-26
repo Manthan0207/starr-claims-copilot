@@ -41,3 +41,22 @@ jobs:
           node-version: 22
       - run: npm ci
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    env:
+      APP_SECRET: only-for-this-test-0123456789abcdef
+      CORE_PASSWORD: not-used-in-this-test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: Log in and open the website
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/claims/1 | grep "<div id=\"root\""
+          curl --fail --silent --show-error http://localhost:8080/api/auth/login \
+            --header "Content-Type: application/json" \
+            --data '{"email":"officer@starr.example","password":"starr-demo-2027"}'
+      - name: Read a test claim inside the container
+        run: docker compose exec -T app python -m evals.smoke
+      - if: failure()
+        run: docker compose logs app

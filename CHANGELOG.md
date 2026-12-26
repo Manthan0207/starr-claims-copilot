@@ -1,0 +1,32 @@
+# Changelog
+
+## 2027.1 rules: day-care claims and non-network co-pay
+
+**Shipped:** 26 December 2026. **Applies to:** admissions on or after 1 January 2027.
+
+### What changed
+
+- **Day-care claim type.** A claim is day-care when the discharge summary says "day care" or "day-care", or when admission and discharge are on the same date. The room limit and its proportionate cut do not apply. Non-payable items, waiting periods, the cataract sub-limit and co-pay still do.
+- **Non-network co-pay.** A hospital outside the network adds a 15% co-pay after all other deductions. It is added to any age or plan co-pay, and the total is never above 30%.
+- **Test hook.** The result now includes `claim_type`: `inpatient` or `daycare`. Nothing else changed.
+- **Workbench.** The claim type is shown on the claim and in the decision reason. The officer can set the hospital's network status, and must do so before paying a 2027 claim when it is unknown.
+- **Tests and evaluations.** Added unit tests, including the 31 December and 1 January cut-off, and 14 new evaluation cases.
+
+### Why
+
+Starr Health approved both changes for its new policy year. Day-care treatment has no room stay, so a room limit makes no sense for it. The co-pay encourages members to use network hospitals.
+
+### Effect on claims already in the queue
+
+None. The rule version is chosen by admission date, not by processing date. All 20 known claims give the same result with the old rules alone and with both versions in place.
+
+The project was started after this request arrived, so both versions were built together. The "before" numbers in the README come from running the new cases with the `2026.1` rules.
+
+## First version
+
+**Shipped:** 26 December 2026.
+
+- Document reading with OCR, page classification and source positions
+- Rules engine `2026.1` with a reason and clause for every line
+- Fraud checks, officer workbench, SOAP core adapter, audit log, metrics and evaluations
+- Claim chat, Hindi page reading and Docker Compose files

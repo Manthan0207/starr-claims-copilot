@@ -63,7 +63,8 @@ def metrics(user: CurrentUser) -> dict[str, Any]:
         ).fetchall()
         tokens = db.execute(
             "select coalesce(sum(input_tokens), 0)::bigint as input,"
-            " coalesce(sum(output_tokens), 0)::bigint as output from llm_calls"
+            " coalesce(sum(output_tokens), 0)::bigint as output,"
+            " count(distinct claim_id) as claims from llm_calls where succeeded"
         ).fetchone()
     cost = (
         (tokens["input"] * INPUT_PRICE + tokens["output"] * OUTPUT_PRICE) / 1_000_000 * INR_PER_USD
@@ -75,7 +76,7 @@ def metrics(user: CurrentUser) -> dict[str, Any]:
         "fraud_flags": flags,
         "steps": steps,
         "core": core,
-        "model_cost_inr_per_claim": round(cost / totals["claims"], 3) if totals["claims"] else 0,
+        "model_cost_inr_per_claim": round(cost / tokens["claims"], 3) if tokens["claims"] else 0,
     }
 
 

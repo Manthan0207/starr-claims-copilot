@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any
 
-from app.llm.gemini import ModelUnavailableError, ask
+from app.llm.gemini import ask
 from app.policies.library import clauses_for, is_exact_quote
 from app.rules.models import Plan
 
@@ -78,7 +78,10 @@ def rule_citations(result: dict[str, Any], texts: dict[str, str]) -> list[dict[s
 def explain(
     plan: Plan, admission: date, facts: dict[str, Any], result: dict[str, Any], claim_id: str
 ) -> tuple[str, dict[str, Any]]:
-    """Return the source ("model" or "rules") and the explanation."""
+    """Return the source ("model" or "rules") and the explanation.
+
+    Raises ModelUnavailableError when the model does not answer.
+    """
     texts = clauses_for(plan, admission)
     fallback = rule_citations(result, texts)
     used = sorted({citation["clause"] for citation in fallback})
@@ -88,10 +91,7 @@ def explain(
         f" payable {result['payable_amount']} of {result['total_billed']}.\n"
         f"Lines: {result['lines']}\nSteps: {result['steps']}\n\nClauses used: {used}"
     )
-    try:
-        answer = ask("explain", _SYSTEM, prompt, schema=_SCHEMA, claim_id=claim_id)
-    except ModelUnavailableError:
-        return "rules", {"clauses": fallback, "review_points": []}
+    answer = ask("explain", _SYSTEM, prompt, schema=_SCHEMA, claim_id=claim_id)
 
     def verified(item: dict[str, str]) -> bool:
         return is_exact_quote(item["quote"], texts.get(item["clause"], ""))

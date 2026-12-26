@@ -33,6 +33,10 @@ services:
       - files:/srv/.data
     ports:
       - "8080:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:8000/api/health')"]
+      interval: 5s
+      retries: 20
 
 volumes:
   database:

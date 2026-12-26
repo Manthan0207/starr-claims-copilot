@@ -51,7 +51,7 @@ export function Metrics() {
         <Tile label="Officer review" value={duration(totals.officer_seconds)} note="Median, ready to decided" />
         <Tile label="Overrides" value={overrideRate} note={`${decisions.overrides} of ${decisions.total} decisions`} />
         <Tile label="Waiting for an officer" value={String(totals.waiting)} note={`${totals.claims} claims in total`} />
-        <Tile label="AI cost per claim" value={`₹${data.model_cost_inr_per_claim.toFixed(2)}`} note="At paid prices" />
+        <Tile label="AI cost per claim" value={`₹${data.model_cost_inr_per_claim.toFixed(2)}`} note="At paid prices, per claim the model worked on" />
       </div>
       <div className="grid">
         <section className="panel">

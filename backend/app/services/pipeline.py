@@ -23,16 +23,17 @@ from app.extraction.assemble import (
 from app.extraction.models import DocType, PageData
 from app.extraction.parse import parse_page, problems
 from app.fraud.signals import FraudFlag, Signal, find_signals
-from app.llm.clauses import explain
+from app.llm.clauses import explain, rule_citations
 from app.llm.gemini import Image, ModelUnavailableError, is_enabled
 from app.llm.second_look import merge, read_with_model
+from app.policies.library import clauses_for
 from app.rules.engine import adjudicate
 from app.rules.models import Decision, Policy
 from app.rules.rulesets import RuleSet, ruleset_for
 from app.services import audit, jobs
 from app.services.core_link import cached_policy, push_decision, refresh_policy
 from app.services.fetch import download
-from app.services.jobs import PermanentError
+from app.services.jobs import PermanentError, RetryLaterError
 from app.services.serialise import page_from_json, page_to_json, plain, policy_from_json
 from app.services.storage import get_storage
 
@@ -384,7 +385,18 @@ def explain_decision(job: dict[str, Any]) -> None:
     names = ("diagnosis", "procedure", "admission_date", "discharge_date", "room_type", "hospital")
     facts = {name: fields[name]["value"] for name in names if name in fields}
     admission = date.fromisoformat(fields["admission_date"]["value"])
-    source, items = explain(policy.plan, admission, facts, row["result"], str(job["claim_id"]))
+    try:
+        source, items = explain(policy.plan, admission, facts, row["result"], str(job["claim_id"]))
+    except ModelUnavailableError as error:
+        citations = rule_citations(row["result"], clauses_for(policy.plan, admission))
+        _save_explanation(adjudication_id, "rules", {"clauses": citations, "review_points": []})
+        if is_enabled() and job["attempts"] < jobs.MAX_ATTEMPTS:
+            raise RetryLaterError("The model did not answer") from error
+        return
+    _save_explanation(adjudication_id, source, items)
+
+
+def _save_explanation(adjudication_id: str, source: str, items: dict[str, Any]) -> None:
     with transaction() as db:
         db.execute(
             "insert into explanations (adjudication_id, source, items) values (%s, %s, %s)"

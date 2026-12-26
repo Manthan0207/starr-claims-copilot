@@ -1,6 +1,7 @@
 """A durable job queue in Postgres. A crashed job is picked up when its lock ends."""
 
 import logging
+import random
 import threading
 import time
 from collections.abc import Callable
@@ -31,6 +32,10 @@ _wake = threading.Event()
 
 class PermanentError(Exception):
     """Retrying will not help."""
+
+
+class RetryLaterError(Exception):
+    """Try again after a longer wait, for example when a usage limit is reached."""
 
 
 def enqueue(db: Connection, kind: str, claim_id: UUID | str, **payload: Any) -> None:
@@ -82,6 +87,9 @@ def _finish(job: dict[str, Any], error: Exception | None, on_finished: OnFinishe
     final = error is None or isinstance(error, PermanentError) or job["attempts"] >= MAX_ATTEMPTS
     status = "done" if error is None else "dead" if final else "queued"
     delay = 0 if final else 2 ** job["attempts"]
+    if isinstance(error, RetryLaterError) and not final:
+        # The random part keeps many waiting jobs from starting together.
+        delay = 60 * job["attempts"] + random.randint(0, 60)
     message = f"{type(error).__name__}: {error}"[:500] if error else None
     with transaction() as db:
         row = db.execute(
