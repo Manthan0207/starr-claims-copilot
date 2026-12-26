@@ -2,9 +2,9 @@
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from app.api.security import CurrentUser
 from app.db import transaction
@@ -81,12 +81,19 @@ def metrics(user: CurrentUser) -> dict[str, Any]:
 
 
 @router.get("/audit")
-def audit_trail(user: CurrentUser) -> list[dict[str, Any]]:
+def audit_trail(
+    user: CurrentUser,
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict[str, Any]:
     with transaction() as db:
-        return db.execute(
+        total = db.execute("select count(*) as n from audit_log").fetchone()["n"]
+        items = db.execute(
             "select id, claim_id, claim_ref, actor, action, detail, created_at from audit_log"
-            " order by id desc limit 300"
+            " order by id desc limit %s offset %s",
+            (size, (page - 1) * size),
         ).fetchall()
+    return {"items": items, "total": total}
 
 
 @router.get("/evals")

@@ -4,12 +4,21 @@ from datetime import date
 
 import pytest
 
-from app.extraction.assemble import PageReading, assemble, bill_key, content_key, to_facts
+from app.extraction.assemble import (
+    PageReading,
+    assemble,
+    bill_key,
+    bills_without_stay,
+    content_key,
+    to_facts,
+)
+from app.extraction.models import DocType, PageData
 from app.extraction.parse import parse_page
 from app.fraud.names import same_person
 from app.fraud.signals import FraudFlag, find_signals
+from app.llm.second_look import merge
 from app.rules.models import Plan, Policy
-from tests.helpers import bill_rows, discharge_rows, page
+from tests.helpers import bill_rows, discharge_rows, page, shop_rows
 
 POLICY = Policy(
     "STH2400001", Plan.SMART, "Asha Rao", 45, "F", date(1981, 6, 1), 500_000, date(2020, 1, 1)
@@ -108,3 +117,23 @@ def test_names_from_hindi_pages_allow_spelling_variants():
     assert same_person("Meera Nayar", "Meera Nair", loose=True)
     assert not same_person("Meera Nayar", "Meera Nair")
     assert not same_person("Meera Joshi", "Meera Nair", loose=True)
+
+
+def test_unrelated_page_with_another_name_is_not_fraud():
+    data = parse_page(page(bill_rows(name="Rahul Verma")))
+    stray = PageReading("x", PageData(DocType.OTHER, data.fields, ()))
+    assert flags(reading("b", bill_rows()), reading("d", discharge_rows()), stray) == set()
+
+
+def test_bill_without_stay_dates_is_doubted():
+    hospital = PageReading("b", parse_page(page(bill_rows())), "file1")
+    shop = PageReading("s", parse_page(page(shop_rows())), "file1")
+    second_page = PageReading("p", parse_page(page(shop_rows(number=None))), "file1")
+    assert bills_without_stay([hospital, shop, second_page]) == [shop]
+
+
+def test_model_can_say_that_a_bill_is_not_medical():
+    shop, hospital = parse_page(page(shop_rows())), parse_page(page(bill_rows()))
+    other = PageData(DocType.OTHER, {}, ())
+    assert merge(shop, other).doc_type is DocType.OTHER
+    assert merge(hospital, other).doc_type is DocType.BILL

@@ -16,7 +16,7 @@ from app.llm.gemini import ModelUnavailableError
 from app.main import Website, app
 from app.rules.models import Plan, Policy
 from app.services import core_link, jobs, pipeline, storage
-from tests.helpers import bill_rows, discharge_rows, page
+from tests.helpers import bill_rows, discharge_rows, page, shop_rows
 
 POLICY = Policy(
     "STH2400001", Plan.SENIOR, "Asha Rao", 66, "F", date(1960, 6, 1), 500_000, date(2020, 1, 1)
@@ -195,7 +195,7 @@ def test_new_claims_run_before_bulk_loaded_ones(client, files, db):
 def test_officer_override_reaches_the_core_once(client, files, core, db):
     log_in(client)
     finish(client, submit(client, files))
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
     detail = client.get(f"/api/claims/{claim_id}").json()
     body = {
         "adjudication_id": detail["adjudication"]["id"],
@@ -223,7 +223,7 @@ def test_unknown_network_must_be_set_before_paying(client, files):
     log_in(client)
     day = {"admitted": "2027-02-01", "discharged": "2027-02-03"}
     finish(client, submit(client, files, network=None, bill=day, discharge=day))
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
 
     def pay():
         found = client.get(f"/api/claims/{claim_id}").json()["adjudication"]
@@ -247,7 +247,7 @@ def test_unknown_network_must_be_set_before_paying(client, files):
     result = finish(
         client, submit(client, files, "CLM2", network=None, bill=other, discharge=other)
     )
-    saved = next(c for c in client.get("/api/claims").json() if c["claim_ref"] == "CLM2")
+    saved = next(c for c in client.get("/api/claims").json()["items"] if c["claim_ref"] == "CLM2")
     assert saved["network"] is False
     assert result["result"]["payable_amount"] == 10_500
 
@@ -334,7 +334,7 @@ def test_unrecognised_page_is_pointed_out(client, files):
         "network": True,
     }
     finish(client, client.post("/api/eval/claims", json=body).json()["status_url"])
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
     notes = client.get(f"/api/claims/{claim_id}").json()["adjudication"]["result"]["notes"]
     assert any("not recognised" in note for note in notes)
 
@@ -353,7 +353,7 @@ def _decide(client, claim_id, decision, amount, reason="Checked with the hospita
 def test_old_decision_is_never_sent_after_a_newer_one(client, files, db, core):
     log_in(client)
     finish(client, submit(client, files))
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
     assert _decide(client, claim_id, "query", 100).status_code == 201
     # The officer who asked for an investigation can record its result.
     assert _decide(client, claim_id, "partial", 200).status_code == 201
@@ -368,7 +368,7 @@ def test_old_decision_is_never_sent_after_a_newer_one(client, files, db, core):
 def test_resubmission_keeps_a_decision_on_its_way_to_the_core(client, files, core):
     log_in(client)
     finish(client, submit(client, files))
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
     assert _decide(client, claim_id, "partial", 200).status_code == 201
     finish(client, submit(client, files))
     assert len(core.sent) == 1
@@ -377,7 +377,7 @@ def test_resubmission_keeps_a_decision_on_its_way_to_the_core(client, files, cor
 def test_lost_decisions_are_sent_again(client, files, db, core):
     log_in(client)
     finish(client, submit(client, files))
-    claim_id = client.get("/api/claims").json()[0]["id"]
+    claim_id = client.get("/api/claims").json()["items"][0]["id"]
     _decide(client, claim_id, "partial", 200)
     with db() as connection:
         connection.execute("delete from jobs where kind = 'push_core'")
@@ -397,8 +397,8 @@ def test_queue_can_show_the_oldest_claims_first(client, files):
     log_in(client)
     for claim in ("CLM1", "CLM2"):
         submit(client, files, claim)
-    newest = [row["claim_ref"] for row in client.get("/api/claims").json()]
-    oldest = [row["claim_ref"] for row in client.get("/api/claims?order=oldest").json()]
+    newest = [row["claim_ref"] for row in client.get("/api/claims").json()["items"]]
+    oldest = [row["claim_ref"] for row in client.get("/api/claims?order=oldest").json()["items"]]
     assert newest == ["CLM2", "CLM1"] and oldest == ["CLM1", "CLM2"]
 
 
@@ -472,7 +472,7 @@ def test_questions_leave_room_for_reading_claims(client, files, db, monkeypatch)
     log_in(client)
     submit(client, files)
     pipeline.run_worker(30)
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
     with db() as connection:
         connection.execute(
             "insert into llm_calls (purpose, model, succeeded)"
@@ -539,7 +539,7 @@ def test_decisions_of_one_claim_are_sent_one_at_a_time(client, files, db):
 def test_claim_opens_when_page_images_are_not_available(client, files, monkeypatch):
     log_in(client)
     finish(client, submit(client, files))
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
 
     def broken(self, paths):
         raise storage.StorageError("down")
@@ -569,7 +569,7 @@ def test_summary_without_a_bill_asks_for_the_bill(client, files):
     log_in(client)
     answer = finish(client, submit_part(client, files, "summary", discharge_rows()))["result"]
     assert (answer["decision"], answer["payable_amount"]) == ("query", 0)
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
     result = client.get(f"/api/claims/{claim}").json()["adjudication"]["result"]
     assert result["reason"].startswith("No hospital bill was found")
 
@@ -585,7 +585,7 @@ def test_missing_bill_can_be_added_later(client, files, monkeypatch, is_sent_for
     log_in(client)
     url = submit_part(client, files, "summary", discharge_rows(age="66 years"))
     finish(client, url)
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
     if is_sent_for_review:
         current = client.get(f"/api/claims/{claim}").json()["adjudication"]["id"]
         body = {"adjudication_id": current, "decision": "query", "payable_amount": 0}
@@ -607,7 +607,7 @@ def self_or_new(name, path):
 def test_answer_arrives_in_parts(client, files, monkeypatch):
     log_in(client)
     finish(client, submit(client, files))
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
     pieces = [
         '{"answer": "No. \\u20',
         'b912,000 \\"only',
@@ -624,7 +624,50 @@ def test_answer_arrives_in_parts(client, files, monkeypatch):
 def test_busy_model_gives_a_clear_error(client, files, monkeypatch):
     log_in(client)
     finish(client, submit(client, files))
-    claim = client.get("/api/claims").json()[0]["id"]
+    claim = client.get("/api/claims").json()["items"][0]["id"]
     # The tests have no API key, so the model never answers.
     reply = client.post(f"/api/claims/{claim}/chat", json={"question": "Can I claim 35k?"})
     assert reply.status_code == 503
+
+
+def test_restaurant_bill_is_never_approved(client, files):
+    links = ["https://files.test/shop.jpg", "https://files.test/summary.pdf"]
+    files[links[0]], files[links[1]] = shop_rows(), discharge_rows(age="66 years")
+    body = {"claim_id": "CLM1", "policy_number": "STH2400001", "files": links, "network": True}
+    answer = finish(client, client.post("/api/eval/claims", json=body).json()["status_url"])
+    assert answer["result"]["decision"] == "query"
+    assert answer["result"]["fraud_flags"] == []
+
+
+def test_queue_is_split_into_pages(client, files):
+    log_in(client)
+    for number in range(1, 6):
+        url = submit(client, files, f"CLM{number}", bill={"number": f"APO/2026/{number}"})
+        finish(client, url)
+    pages = [client.get(f"/api/claims?size=2&page={n}").json() for n in (1, 2, 3, 4)]
+    shown = [[row["claim_ref"] for row in found["items"]] for found in pages]
+    assert shown == [["CLM5", "CLM4"], ["CLM3", "CLM2"], ["CLM1"], []]
+    # Bills with the same amounts are flagged, except in the first claim.
+    counts = {"all": 5, "ready": 5, "flagged": 4, "reading": 0, "failed": 0}
+    assert all(found["total"] == 5 and found["counts"] == counts for found in pages)
+    flagged = client.get("/api/claims?group=flagged&size=1").json()
+    assert flagged["total"] == 4 and len(flagged["items"]) == 1
+    assert client.get("/api/claims?page=0").status_code == 422
+
+
+def test_next_claim_starts_again_at_the_end(client, files):
+    log_in(client)
+    for claim in ("CLM1", "CLM2", "CLM3"):
+        finish(client, submit(client, files, claim))
+    rows = client.get("/api/claims?order=oldest").json()["items"]
+    first, second, third = (row["id"] for row in rows)
+    order = [client.get(f"/api/claims/{claim}/next").json()["id"] for claim in (first, third)]
+    assert order == [second, first]
+
+
+def test_audit_log_is_split_into_pages(client, files):
+    finish(client, submit(client, files))
+    log_in(client)
+    first, second = (client.get(f"/api/audit?size=2&page={n}").json() for n in (1, 2))
+    assert first["total"] > 2 and first["total"] == second["total"]
+    assert first["items"][-1]["id"] > second["items"][0]["id"]

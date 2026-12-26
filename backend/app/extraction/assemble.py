@@ -17,6 +17,7 @@ from app.rules.models import BillLine, ClaimFacts, Policy, RoomStay
 class PageReading:
     page_id: str
     data: PageData
+    document_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -72,6 +73,24 @@ def content_key(reading: PageReading) -> str:
     return hashlib.sha256(f"{dates}|{amounts}".encode()).hexdigest()[:32]
 
 
+def shows_stay(data: PageData) -> bool:
+    return data.day("admission_date") is not None or data.day("discharge_date") is not None
+
+
+def bills_without_stay(bills: Sequence[PageReading]) -> list[PageReading]:
+    """Find bills that do not show a hospital stay, such as a restaurant bill."""
+    dated = [bill for bill in bills if shows_stay(bill.data)]
+    numbers = {bill_key(bill) for bill in dated} - {""}
+    documents = {bill.document_id for bill in dated} - {""}
+
+    def continues(bill: PageReading) -> bool:
+        # The second page of a bill often has no dates.
+        key = bill_key(bill)
+        return key in numbers if key else bill.document_id in documents
+
+    return [bill for bill in bills if not shows_stay(bill.data) and not continues(bill)]
+
+
 def _confidence(reading: PageReading) -> float:
     scores = [f.confidence for f in reading.data.fields.values()]
     return len(reading.data.items) + (sum(scores) / len(scores) if scores else 0)
@@ -101,7 +120,8 @@ def assemble(readings: Sequence[PageReading], policy: Policy | None) -> Assemble
     bills = _distinct_bills(by_type[DocType.BILL])
     discharges = by_type[DocType.DISCHARGE]
     medical_first = [*discharges, *bills]
-    everything = [*bills, *discharges, *by_type[DocType.ID_CARD], *readings]
+    known = [reading for reading in readings if reading.data.doc_type is not DocType.OTHER]
+    everything = [*bills, *discharges, *by_type[DocType.ID_CARD], *known]
 
     fields: dict[str, Resolved] = {}
     sources = {

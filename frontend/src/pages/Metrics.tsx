@@ -15,7 +15,14 @@ interface MetricsData {
     total_seconds: number | null;
   };
   decisions: { total: number; overrides: number };
-  mix: { decision: string; claim_type: string; ruleset_version: string; claims: number; payable: number; billed: number }[];
+  mix: {
+    decision: string;
+    claim_type: string;
+    ruleset_version: string;
+    claims: number;
+    payable: number;
+    billed: number;
+  }[];
   fraud_flags: { flag: string; claims: number }[];
   steps: { step: string; runs: number; median_ms: number; p90_ms: number }[];
   core: { status: string; decisions: number }[];
@@ -48,9 +55,16 @@ export function Metrics() {
 
   return (
     <>
-      <h1>Metrics</h1>
+      <div>
+        <h1>Metrics</h1>
+        <p className="muted">How long claims take, what is recommended and what officers change.</p>
+      </div>
       <div className="tiles">
-        <Tile label="Received to decided" value={duration(totals.total_seconds)} note="Median. Starr's target is under 4 days" />
+        <Tile
+          label="Received to decided"
+          value={duration(totals.total_seconds)}
+          note="Median. Starr's target is under 4 days"
+        />
         <Tile
           label="Automated reading"
           value={duration(totals.machine_seconds)}
@@ -59,7 +73,11 @@ export function Metrics() {
         <Tile label="Officer review" value={duration(totals.officer_seconds)} note="Median, ready to decided" />
         <Tile label="Overrides" value={overrideRate} note={`${decisions.overrides} of ${decisions.total} decisions`} />
         <Tile label="Waiting for an officer" value={String(totals.waiting)} note={`${totals.claims} claims in total`} />
-        <Tile label="AI cost per claim" value={`₹${data.model_cost_inr_per_claim.toFixed(2)}`} note="At paid prices, per claim the model worked on" />
+        <Tile
+          label="AI cost per claim"
+          value={`₹${data.model_cost_inr_per_claim.toFixed(2)}`}
+          note="At paid prices, per claim the model worked on"
+        />
       </div>
       <div className="grid">
         <section className="panel">

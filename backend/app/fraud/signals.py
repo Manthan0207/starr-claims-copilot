@@ -31,10 +31,15 @@ class Signal:
         return f"{self.detail} (clause {self.clause})"
 
 
+def _claim_papers(claim: AssembledClaim) -> list[PageReading]:
+    """Leave out unrelated pages. A stray page is not proof of fraud."""
+    return [r for r in claim.readings if r.data.doc_type is not DocType.OTHER]
+
+
 def _dates(claim: AssembledClaim) -> list[Signal]:
     signals = []
     stays: dict[tuple[str, str], list[str]] = {}
-    for reading in claim.readings:
+    for reading in _claim_papers(claim):
         admitted, discharged = (
             reading.data.day("admission_date"),
             reading.data.day("discharge_date"),
@@ -67,7 +72,7 @@ def _totals(claim: AssembledClaim) -> list[Signal]:
 
 def _identity(claim: AssembledClaim, policy: Policy) -> list[Signal]:
     names, ages, pages = [], [], []
-    for reading in claim.readings:
+    for reading in _claim_papers(claim):
         problems = _identity_problems(reading, policy)
         if problems:
             pages.append(reading.page_id)

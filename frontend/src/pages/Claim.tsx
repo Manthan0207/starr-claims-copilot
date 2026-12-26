@@ -1,14 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError, uploadFiles } from "../api";
 import { ClaimType, DecisionBadge, ErrorNote, FlagBadges } from "../components/Badges";
 import { Chat } from "../components/Chat";
 import { DecisionForm } from "../components/DecisionForm";
 import { DocumentViewer, type Highlight } from "../components/DocumentViewer";
 import { AuditList, DecisionList } from "../components/History";
+import { Icon } from "../components/Icon";
 import { FLAGS, money, when, words } from "../format";
 import { useData } from "../hooks";
-import type { ClaimDetail, ClaimRow, Citation, User } from "../types";
+import type { ClaimDetail, Citation, User } from "../types";
 
 const FIELDS = [
   "patient_name",
@@ -51,14 +52,12 @@ function ClaimView({ id, user }: { id: string; user: User }) {
   const [actionError, setActionError] = useState("");
   const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
 
   const openNext = async () => {
     try {
-      const open = await api<ClaimRow[]>("/claims?status=open&order=oldest");
-      const ready = open.filter((row) => row.status === "ready");
-      const place = ready.findIndex((row) => row.id === id);
-      const next = ready[place + 1] ?? ready.find((row) => row.id !== id);
-      navigate(next ? `/claims/${next.id}` : "/");
+      const next = await api<{ id: string | null }>(`/claims/${id}/next`);
+      navigate(next.id ? `/claims/${next.id}` : "/", { state });
     } catch (caught) {
       setActionError((caught as ApiError).message);
     }
@@ -107,18 +106,20 @@ function ClaimView({ id, user }: { id: string; user: User }) {
     <>
       <div className="heading">
         <div>
-          <Link to="/" className="back">
+          <Link to={state?.from ?? "/"} className="back">
+            <Icon name="back" />
             Back to queue
           </Link>
           <h1>{claim.claim_ref}</h1>
           <p className="muted">
-            {policy ? `${policy.member_name}, Starr ${words(policy.plan.toLowerCase())}` : claim.policy_number} · Received{" "}
-            {when(claim.received_at)}
+            {policy ? `${policy.member_name}, Starr ${words(policy.plan.toLowerCase())}` : claim.policy_number} ·
+            Received {when(claim.received_at)}
           </p>
         </div>
         <div className="actions">
           {canAddFiles && (
             <label className="button add-files">
+              <Icon name="upload" />
               {adding ? "Uploading" : "Add files"}
               <input
                 type="file"
@@ -161,7 +162,10 @@ function ClaimView({ id, user }: { id: string; user: User }) {
           {data.documents
             .filter((document) => document.status === "failed")
             .map((document) => (
-              <ErrorNote key={document.id} message={`${document.file_name}: ${document.error ?? "could not be read"}`} />
+              <ErrorNote
+                key={document.id}
+                message={`${document.file_name}: ${document.error ?? "could not be read"}`}
+              />
             ))}
 
           {adjudication && result && !working && (
@@ -204,11 +208,7 @@ function ClaimView({ id, user }: { id: string; user: User }) {
                       <p>{signal.detail}</p>
                       <div className="badges">
                         {signal.page_ids.map((page, index) => (
-                          <button
-                            key={page}
-                            className="chip"
-                            onClick={() => show(evidence(data, signal.flag, page))}
-                          >
+                          <button key={page} className="chip" onClick={() => show(evidence(data, signal.flag, page))}>
                             See evidence{signal.page_ids.length > 1 && ` ${index + 1}`}
                           </button>
                         ))}
@@ -344,7 +344,9 @@ function Calculation({ detail, onShow }: SectionProps) {
           <tr className="total">
             <td>
               Total of lines
-              {printed != null && printed !== result.total_billed && <small className="warn">Printed: {money(printed)}</small>}
+              {printed != null && printed !== result.total_billed && (
+                <small className="warn">Printed: {money(printed)}</small>
+              )}
             </td>
             <td className="number">{money(result.total_billed)}</td>
             <td className="number">{money(subtotal)}</td>
@@ -381,7 +383,9 @@ function Extracted({ detail, onShow }: SectionProps) {
             <dd>
               {field.value}
               {field.note && <small className="warn">{field.note}</small>}
-              {field.confidence < LOW_CONFIDENCE && !field.note && <small className="warn">Low confidence, please check</small>}
+              {field.confidence < LOW_CONFIDENCE && !field.note && (
+                <small className="warn">Low confidence, please check</small>
+              )}
             </dd>
             <SourceButton target={target} onShow={onShow} />
           </div>

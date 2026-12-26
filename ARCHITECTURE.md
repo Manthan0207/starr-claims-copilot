@@ -39,13 +39,19 @@ Dotted lines to the model are optional. With no model key, claims are still read
 7. **Decide.** The officer accepts or overrides with a reason.
 8. **Send to the core** through an outbox, then read the claim back and compare.
 
-### When a document is missing
+### When a document is missing or does not belong
 
 | Missing | Result |
 |---|---|
 | Hospital bill | `query`, payable 0. There is nothing to calculate |
 | Discharge summary | `query`. The amount is calculated and shown, but not approved, because the diagnosis and waiting periods cannot be checked |
 | Member ID card or prescription | Decided as usual, with a note to the officer |
+
+| Does not belong | Result |
+|---|---|
+| Photo, resume or other unrelated page | Not used in the calculation or in the fraud checks. The officer sees a note |
+| Restaurant, electricity or other non-medical bill | Not used as a hospital bill when the model recognises it. Without the model, any bill with no admission or discharge date goes to `query` |
+| Broken file | `query`, and the claim shows which file could not be read |
 
 The officer can add the missing file to the same claim. Files that were already read come from the cache, and the result is calculated again.
 

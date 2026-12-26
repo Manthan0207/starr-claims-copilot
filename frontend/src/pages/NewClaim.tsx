@@ -2,8 +2,16 @@ import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, ApiError, MAX_FILE_SIZE, uploadFiles } from "../api";
 import { ErrorNote } from "../components/Badges";
+import { Icon } from "../components/Icon";
 
 const MAX_FILES = 40;
+
+const NEEDED = [
+  ["Final hospital bill", "Needed to calculate the amount"],
+  ["Discharge summary", "Needed to check the illness and waiting periods"],
+  ["Member ID card", "Confirms the patient is the insured member"],
+  ["Prescription", "Supports the treatment"],
+] as const;
 
 const size = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
@@ -58,78 +66,102 @@ export function NewClaim() {
   };
 
   return (
-    <form className="panel narrow" onSubmit={submit}>
-      <h1>New claim</h1>
-      <p className="muted">Add at least the hospital bill and discharge summary. They are read automatically, then you review the decision.</p>
-      <div className="pair">
-        <label>
-          Claim number
-          <input
-            value={claimRef}
-            onChange={(e) => setClaimRef(e.target.value)}
-            pattern="[A-Za-z0-9_\-]{3,40}"
-            title="3 to 40 letters, numbers, hyphens or underscores"
-            required
-          />
-        </label>
-        <label>
-          Policy number
-          <input value={policy} onChange={(e) => setPolicy(e.target.value)} pattern="[A-Za-z0-9]{5,20}" required />
-        </label>
+    <>
+      <div>
+        <h1>New claim</h1>
+        <p className="muted">The documents are read automatically. You review the decision after that.</p>
       </div>
-      <label>
-        Hospital network
-        <select value={network} onChange={(e) => setNetwork(e.target.value)}>
-          <option value="unknown">Not known yet</option>
-          <option value="yes">Network hospital</option>
-          <option value="no">Non-network hospital</option>
-        </select>
-      </label>
-      <label
-        className="drop"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => {
-          e.preventDefault();
-          addFiles(e.dataTransfer.files);
-        }}
-      >
-        <strong>Drop bills, discharge summary, prescriptions and ID here</strong>
-        <span className="muted">PDF or photos, up to 25 MB each</span>
-        <span className="button">Choose files</span>
-        <input
-          type="file"
-          multiple
-          className="hidden-input"
-          accept="application/pdf,image/*"
-          onChange={(e) => {
-            addFiles(e.target.files);
-            e.target.value = "";
-          }}
-        />
-      </label>
-      {files.length > 0 && (
-        <ul className="files">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${index}`}>
-              <span>
-                {file.name} <span className="muted">{size(file.size)}</span>
-              </span>
-              <button
-                type="button"
-                className="link"
-                disabled={busy}
-                onClick={() => setFiles(files.filter((_, other) => other !== index))}
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <ErrorNote message={error} />
-      <button className="primary" disabled={busy}>
-        {busy ? `Uploading ${uploaded} of ${files.length}` : "Submit claim"}
-      </button>
-    </form>
+      <div className="new-claim">
+        <form className="panel" onSubmit={submit}>
+          <div className="pair">
+            <label>
+              Claim number
+              <input
+                value={claimRef}
+                onChange={(e) => setClaimRef(e.target.value)}
+                pattern="[A-Za-z0-9_\-]{3,40}"
+                title="3 to 40 letters, numbers, hyphens or underscores"
+                required
+              />
+            </label>
+            <label>
+              Policy number
+              <input value={policy} onChange={(e) => setPolicy(e.target.value)} pattern="[A-Za-z0-9]{5,20}" required />
+            </label>
+          </div>
+          <label>
+            Hospital network
+            <select value={network} onChange={(e) => setNetwork(e.target.value)}>
+              <option value="unknown">Not known yet</option>
+              <option value="yes">Network hospital</option>
+              <option value="no">Non-network hospital</option>
+            </select>
+          </label>
+          <label
+            className="drop"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              addFiles(e.dataTransfer.files);
+            }}
+          >
+            <Icon name="upload" />
+            <strong>Drop the claim documents here</strong>
+            <span className="muted">PDF or photos, up to 25 MB each</span>
+            <span className="button">Choose files</span>
+            <input
+              type="file"
+              multiple
+              className="hidden-input"
+              accept="application/pdf,image/*"
+              onChange={(e) => {
+                addFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {files.length > 0 && (
+            <ul className="files">
+              {files.map((file, index) => (
+                <li key={`${file.name}-${index}`}>
+                  <span>
+                    {file.name} <span className="muted">{size(file.size)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={busy}
+                    onClick={() => setFiles(files.filter((_, other) => other !== index))}
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ErrorNote message={error} />
+          <button className="primary" disabled={busy}>
+            {busy ? `Uploading ${uploaded} of ${files.length}` : "Submit claim"}
+          </button>
+        </form>
+        <aside className="panel">
+          <h2>What to include</h2>
+          <ul className="checklist">
+            {NEEDED.map(([name, reason]) => (
+              <li key={name}>
+                <Icon name="check" />
+                <span>
+                  {name}
+                  <small>{reason}</small>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="muted">
+            Something missing? Submit what you have. You can add files to the claim later, and it is calculated again.
+          </p>
+        </aside>
+      </div>
+    </>
   );
 }

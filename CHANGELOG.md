@@ -1,5 +1,14 @@
 # Changelog
 
+## Unrelated files, pages and a new look
+
+**Shipped:** 26 December 2026.
+
+- **Fixed:** a restaurant or electricity bill sent with a real discharge summary was approved. A bill must now show the hospital stay
+- **Fixed:** an unrelated page with another person's name raised a name mismatch flag
+- The queue, audit log and accuracy cases are split into pages
+- New login page, side menu and layout
+
 ## Missing documents and streamed answers
 
 **Shipped:** 26 December 2026.

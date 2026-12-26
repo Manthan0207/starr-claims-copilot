@@ -83,3 +83,16 @@ def discharge_rows(**changes) -> list[tuple[str, ...]]:
         ("Procedure:", "Medicalmanagement"),
         (values["note"],),
     ]
+
+
+def shop_rows(number: str | None = "SG/2026/8812") -> list[tuple[str, ...]]:
+    """A restaurant bill, which looks like a hospital bill to a simple reader."""
+    return [
+        ("Spice Garden Restaurant",),
+        ("TAX INVOICE",),
+        *([("Bill No:", number)] if number else []),
+        ("Particulars", "Amount (Rs)"),
+        ("Butter naan", "240.00"),
+        ("Veg biryani", "520.00"),
+        ("TOTAL", "760.00"),
+    ]

@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { DecisionBadge, ErrorNote } from "../components/Badges";
+import { Pagination } from "../components/Pagination";
 import { day, money, words } from "../format";
 import { useData } from "../hooks";
 import type { Decision } from "../types";
@@ -34,6 +36,8 @@ interface Report {
   }[];
 }
 
+const SIZE = 10;
+
 const percent = (value: number) => `${(value * 100).toFixed(value === 1 ? 0 : 1)}%`;
 
 const ROWS: [string, (score: Score) => string][] = [
@@ -45,16 +49,19 @@ const ROWS: [string, (score: Score) => string][] = [
 
 export function Evals() {
   const { data, error, reload } = useData<Report | null>("/evals");
+  const [page, setPage] = useState(1);
   if (error) return <ErrorNote message={error} onRetry={reload} />;
   if (!data) return <p className="loading">No accuracy report is available yet</p>;
   const { gold_set: gold, change_request: change } = data;
 
   return (
     <>
-      <h1>Accuracy</h1>
-      <p className="muted">
-        Run on {day(data.date)}. The known claims were also used while building, so new claims may score lower.
-      </p>
+      <div>
+        <h1>Accuracy</h1>
+        <p className="muted">
+          Run on {day(data.date)}. The known claims were also used while building, so new claims may score lower.
+        </p>
+      </div>
       <div className="grid">
         <section className="panel">
           <h2>Starr's {gold.claims} known claims</h2>
@@ -118,7 +125,7 @@ export function Evals() {
             </tr>
           </thead>
           <tbody>
-            {data.cases.map((row) => (
+            {data.cases.slice((page - 1) * SIZE, page * SIZE).map((row) => (
               <tr key={row.claim_id}>
                 <td>{row.claim_id}</td>
                 <td>{words(row.group)}</td>
@@ -133,6 +140,7 @@ export function Evals() {
             ))}
           </tbody>
         </table>
+        <Pagination page={page} size={SIZE} total={data.cases.length} label="cases" onPage={setPage} />
       </section>
     </>
   );

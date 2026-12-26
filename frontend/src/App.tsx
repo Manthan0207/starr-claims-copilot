@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { api } from "./api";
+import { Icon, type IconName } from "./components/Icon";
 import { Audit } from "./pages/Audit";
 import { Claim } from "./pages/Claim";
 import { Evals } from "./pages/Evals";
@@ -10,13 +11,13 @@ import { NewClaim } from "./pages/NewClaim";
 import { Queue } from "./pages/Queue";
 import type { User } from "./types";
 
-const LINKS = [
-  ["/", "Queue"],
-  ["/new", "New claim"],
-  ["/metrics", "Metrics"],
-  ["/accuracy", "Accuracy"],
-  ["/audit", "Audit log"],
-] as const;
+const LINKS: [string, string, IconName][] = [
+  ["/", "Queue", "queue"],
+  ["/new", "New claim", "add"],
+  ["/metrics", "Metrics", "metrics"],
+  ["/accuracy", "Accuracy", "accuracy"],
+  ["/audit", "Audit log", "audit"],
+];
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
@@ -37,23 +38,25 @@ export function App() {
   };
 
   return (
-    <>
-      <header className="topbar">
+    <div className="shell">
+      <header className="sidebar">
         <NavLink to="/" className="brand">
           <img src="/icon.svg" alt="" width="26" height="26" />
-          Starr Claims Copilot
+          <span>Starr Claims Copilot</span>
         </NavLink>
         <nav aria-label="Main">
-          {LINKS.map(([to, label]) => (
-            <NavLink key={to} to={to} end={to === "/"}>
-              {label}
+          {LINKS.map(([to, label, icon]) => (
+            <NavLink key={to} to={to} end={to === "/"} title={label}>
+              <Icon name={icon} />
+              <span>{label}</span>
             </NavLink>
           ))}
         </nav>
         <div className="account">
           <span>{user.name}</span>
-          <button className="link" onClick={logOut}>
-            Log out
+          <button onClick={logOut} title="Log out">
+            <Icon name="logout" />
+            <span>Log out</span>
           </button>
         </div>
       </header>
@@ -68,6 +71,6 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-    </>
+    </div>
   );
 }

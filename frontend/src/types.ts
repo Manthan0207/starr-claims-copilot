@@ -8,6 +8,11 @@ export interface User {
   role: string;
 }
 
+export interface Paged<T> {
+  items: T[];
+  total: number;
+}
+
 export interface ClaimRow {
   id: string;
   claim_ref: string;

@@ -18,6 +18,7 @@ from app.extraction.assemble import (
     PageReading,
     assemble,
     bill_key,
+    bills_without_stay,
     content_key,
     to_facts,
 )
@@ -242,11 +243,14 @@ def fetch_policy(job: dict[str, Any]) -> None:
 
 def load_readings(db: Connection, claim_id: UUID | str) -> list[PageReading]:
     rows = db.execute(
-        "select p.id, p.data from pages p join documents d on d.id = p.document_id"
+        "select p.id, p.document_id, p.data from pages p join documents d on d.id = p.document_id"
         " where p.claim_id = %s order by d.position, p.number",
         (claim_id,),
     )
-    return [PageReading(str(row["id"]), page_from_json(row["data"])) for row in rows]
+    return [
+        PageReading(str(row["id"]), page_from_json(row["data"]), str(row["document_id"]))
+        for row in rows
+    ]
 
 
 def _find_duplicates(
@@ -322,6 +326,11 @@ def evaluate(
         reasons.append(
             "No discharge summary was found, so the diagnosis and waiting periods"
             " cannot be checked (clause 7.1)"
+        )
+    if bills_without_stay(assembled.bills):
+        reasons.append(
+            "A bill shows no admission or discharge date, so it may not be a hospital bill"
+            " for this stay (clause 7.1)"
         )
     reasons += [f"File {name} could not be read (clause 7.2)" for name in unreadable]
     result = plain(asdict(adjudicate(policy, to_facts(assembled, network), tuple(reasons), rules)))

@@ -70,28 +70,59 @@ class Question(BaseModel):
     question: str = Field(min_length=3, max_length=500)
 
 
+# Groups of the queue. The values are fixed SQL and never come from a request.
+_GROUPS = {
+    "all": "true",
+    "ready": "c.status = 'ready'",
+    "flagged": "jsonb_array_length(coalesce(a.signals, '[]')) > 0",
+    "reading": "c.status in ('queued', 'processing')",
+    "failed": "c.status = 'failed'",
+}
+_MATCHING_CLAIMS = """
+    from claims c
+    left join policies p on p.policy_number = c.policy_number
+    left join adjudications a on a.claim_id = c.id and a.is_current
+    where c.status = any(%s) and (c.claim_ref ilike %s or c.policy_number ilike %s
+        or p.data ->> 'member_name' ilike %s
+        or c.record #>> '{fields,patient_name,value}' ilike %s
+        or c.record #>> '{fields,hospital,value}' ilike %s)
+"""
+
+
 @router.get("")
 def list_claims(
     user: CurrentUser,
     status: Annotated[Literal["open", "decided", "all"], Query()] = "open",
+    group: Annotated[Literal["all", "ready", "flagged", "reading", "failed"], Query()] = "all",
     search: Annotated[str, Query(max_length=60)] = "",
     order: Annotated[Literal["newest", "oldest"], Query()] = "newest",
-) -> list[dict[str, Any]]:
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+    size: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> dict[str, Any]:
+    """Return one page of the queue and the number of claims in each group."""
     statuses = {
         "open": ["queued", "processing", "ready", "failed"],
         "decided": ["decided"],
         "all": ["queued", "processing", "ready", "failed", "decided"],
     }[status]
     pattern = "%" + re.sub(r"([%_\\])", r"\\\1", search) + "%"
+    matching = (statuses, *[pattern] * 5)
+    counts = ", ".join(f'count(*) filter (where {rule}) as "{n}"' for n, rule in _GROUPS.items())
     with transaction() as db:
+        totals = db.execute(f"select {counts} {_MATCHING_CLAIMS}", matching).fetchone()
         rows = db.execute(
-            """
+            f"""
+            with chosen as (
+                select c.id, c.received_at {_MATCHING_CLAIMS} and {_GROUPS[group]}
+                order by case when %s = 'oldest' then c.received_at end, c.received_at desc, c.id
+                limit %s offset %s
+            )
             select c.id, c.claim_ref, c.policy_number, c.source, c.status, c.error, c.network,
                 c.received_at, c.ready_at, c.decided_at,
-                coalesce(c.record #>> '{fields,patient_name,value}', p.data ->> 'member_name')
+                coalesce(c.record #>> '{{fields,patient_name,value}}', p.data ->> 'member_name')
                     as patient_name,
-                c.record #>> '{fields,diagnosis,value}' as diagnosis,
-                c.record #>> '{fields,hospital,value}' as hospital,
+                c.record #>> '{{fields,diagnosis,value}}' as diagnosis,
+                c.record #>> '{{fields,hospital,value}}' as hospital,
                 p.data ->> 'plan' as plan,
                 a.decision, a.payable_amount, a.total_billed::float as total_billed, a.claim_type,
                 a.signals, d.decision as final_decision, d.payable_amount as final_amount,
@@ -99,25 +130,35 @@ def list_claims(
                 (select count(*) from documents x where x.claim_id = c.id) as documents,
                 (select count(*) from documents x where x.claim_id = c.id and x.status <> 'queued')
                     as documents_done
-            from claims c
+            from chosen
+            join claims c on c.id = chosen.id
             left join policies p on p.policy_number = c.policy_number
             left join adjudications a on a.claim_id = c.id and a.is_current
             left join lateral (
                 select * from decisions where claim_id = c.id order by created_at desc limit 1
             ) d on c.status = 'decided'
             left join core_outbox o on o.decision_id = d.id
-            where c.status = any(%s) and (c.claim_ref ilike %s or c.policy_number ilike %s
-                or p.data ->> 'member_name' ilike %s
-                or c.record #>> '{fields,patient_name,value}' ilike %s
-                or c.record #>> '{fields,hospital,value}' ilike %s)
-            order by case when %s = 'oldest' then c.received_at end, c.received_at desc
-            limit 300
+            order by case when %s = 'oldest' then c.received_at end, c.received_at desc, c.id
             """,
-            (statuses, *[pattern] * 5, order),
+            (*matching, order, size, (page - 1) * size, order),
         ).fetchall()
     for row in rows:
         row["fraud_flags"] = pipeline.flags_of(row.pop("signals") or [])
-    return rows
+    return {"items": rows, "total": totals[group], "counts": totals}
+
+
+@router.get("/{claim_id}/next")
+def next_claim(claim_id: UUID, user: CurrentUser) -> dict[str, str | None]:
+    """Find the next claim to review, oldest first, starting again from the top at the end."""
+    with transaction() as db:
+        row = db.execute(
+            "select c.id from claims c join claims here on here.id = %s"
+            " where c.status = 'ready' and c.id <> here.id"
+            " order by (c.received_at, c.id) < (here.received_at, here.id), c.received_at, c.id"
+            " limit 1",
+            (claim_id,),
+        ).fetchone()
+    return {"id": str(row["id"]) if row else None}
 
 
 @router.post("/uploads")
