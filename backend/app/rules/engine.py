@@ -27,6 +27,10 @@ def rupees(amount: Decimal) -> int:
     return int(amount.quantize(Decimal(1), rounding=ROUND_HALF_UP))
 
 
+def plural(number: int, name: str) -> str:
+    return f"{number} {name}{'' if number == 1 else 's'}"
+
+
 def money(amount: Decimal | int) -> str:
     """Format with Indian digit grouping."""
     digits = str(rupees(Decimal(amount)))
@@ -96,7 +100,7 @@ def _line_result(
     if is_above_limit and room is not None:
         if category == cat.ROOM:
             payable = rupees(min(billed, limit * room.days))
-            reason = f"Room limit {money(limit)} per day for {room.days} day(s)"
+            reason = f"Room limit {money(limit)} per day for {plural(room.days, 'day')}"
             return LineResult(description, category, billed, payable, reason, "4.1")
         if category in cat.PROPORTIONATE:
             reason = (

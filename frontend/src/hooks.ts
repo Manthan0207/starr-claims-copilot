@@ -1,10 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 
+/** Set the browser tab title. */
+export function useTitle(title: string) {
+  useEffect(() => {
+    document.title = `${title} | Starr Claims Copilot`;
+  }, [title]);
+}
+
+/** Return the value once it has stopped changing, so typing does not send a request per letter. */
+export function useSettled<T>(value: T, delayMs = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delayMs);
+    return () => clearTimeout(timer);
+  }, [value, delayMs]);
+  return settled;
+}
+
 /** Load data and refresh it on a timer while the tab is visible. The interval can depend on the data. */
 export function useData<T>(path: string, refresh?: number | ((data: T | null) => number)) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
+  const [shownPath, setShownPath] = useState("");
   const sent = useRef(0);
   const shown = useRef(0);
   const waiting = useRef(0);
@@ -19,6 +37,7 @@ export function useData<T>(path: string, refresh?: number | ((data: T | null) =>
       if (request > shown.current) {
         shown.current = request;
         setData(result);
+        setShownPath(path);
         setError("");
       }
     } catch (caught) {
@@ -43,5 +62,5 @@ export function useData<T>(path: string, refresh?: number | ((data: T | null) =>
     return () => clearInterval(timer);
   }, [load, refreshMs]);
 
-  return { data, error, reload: load };
+  return { data, error, reload: load, isChanging: data !== null && shownPath !== path && !error };
 }

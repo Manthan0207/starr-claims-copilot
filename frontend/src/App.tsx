@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api } from "./api";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Icon, type IconName } from "./components/Icon";
+import { Loading } from "./components/Loading";
 import { Audit } from "./pages/Audit";
 import { Claim } from "./pages/Claim";
 import { Evals } from "./pages/Evals";
@@ -22,6 +24,11 @@ const LINKS: [string, string, IconName][] = [
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
 
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
   useEffect(() => {
     api<User>("/auth/me").then(setUser, () => setUser(null));
     const signOut = () => setUser(null);
@@ -29,7 +36,7 @@ export function App() {
     return () => window.removeEventListener("signed-out", signOut);
   }, []);
 
-  if (user === undefined) return <p className="loading">Loading</p>;
+  if (user === undefined) return <Loading text="Loading" />;
   if (user === null) return <Login onLogin={setUser} />;
 
   const logOut = async () => {
@@ -61,15 +68,17 @@ export function App() {
         </div>
       </header>
       <main>
-        <Routes>
-          <Route path="/" element={<Queue />} />
-          <Route path="/new" element={<NewClaim />} />
-          <Route path="/claims/:id" element={<Claim user={user} />} />
-          <Route path="/metrics" element={<Metrics />} />
-          <Route path="/accuracy" element={<Evals />} />
-          <Route path="/audit" element={<Audit />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <ErrorBoundary key={pathname}>
+          <Routes>
+            <Route path="/" element={<Queue />} />
+            <Route path="/new" element={<NewClaim />} />
+            <Route path="/claims/:id" element={<Claim user={user} />} />
+            <Route path="/metrics" element={<Metrics />} />
+            <Route path="/accuracy" element={<Evals />} />
+            <Route path="/audit" element={<Audit />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
     </div>
   );

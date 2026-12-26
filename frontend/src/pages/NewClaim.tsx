@@ -1,8 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, MAX_FILE_SIZE, uploadFiles } from "../api";
+import { api, ApiError, fileProblem, uploadFiles } from "../api";
 import { ErrorNote } from "../components/Badges";
 import { Icon } from "../components/Icon";
+import { Spinner } from "../components/Loading";
+import { count } from "../format";
+import { useTitle } from "../hooks";
 
 const MAX_FILES = 40;
 
@@ -20,6 +23,7 @@ const size = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 export function NewClaim() {
+  useTitle("New claim");
   const navigate = useNavigate();
   const [claimRef, setClaimRef] = useState("");
   const [policy, setPolicy] = useState("");
@@ -29,17 +33,24 @@ export function NewClaim() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    // A file dropped beside the box would make the browser leave this page.
+    const ignore = (event: DragEvent) => event.preventDefault();
+    window.addEventListener("dragover", ignore);
+    window.addEventListener("drop", ignore);
+    return () => {
+      window.removeEventListener("dragover", ignore);
+      window.removeEventListener("drop", ignore);
+    };
+  }, []);
+
   const addFiles = (list: FileList | null) => {
     const isSame = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
     const added = Array.from(list ?? []).filter((file) => !files.some((other) => isSame(file, other)));
-    const tooLarge = added.find((file) => file.size > MAX_FILE_SIZE);
-    const all = [...files, ...added.filter((file) => file.size <= MAX_FILE_SIZE)];
+    const problem = added.map(fileProblem).find(Boolean);
+    const all = [...files, ...added.filter((file) => !fileProblem(file))];
     setError(
-      tooLarge
-        ? `${tooLarge.name} is larger than 25 MB`
-        : all.length > MAX_FILES
-          ? `A claim can have up to ${MAX_FILES} files. The rest were left out`
-          : "",
+      problem || (all.length > MAX_FILES ? `A claim can have up to ${MAX_FILES} files. The rest were left out` : ""),
     );
     setFiles(all.slice(0, MAX_FILES));
   };
@@ -150,7 +161,8 @@ export function NewClaim() {
           )}
           <ErrorNote message={error} />
           <button className="primary" disabled={busy}>
-            {busy ? `Uploading ${uploaded} of ${files.length}` : "Submit claim"}
+            {busy && <Spinner />}
+            {busy ? `Uploaded ${uploaded} of ${count(files.length, "file")}` : "Submit claim"}
           </button>
         </form>
         <aside className="panel">

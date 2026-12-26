@@ -8,6 +8,11 @@
 - **Fixed:** an unrelated page with another person's name raised a name mismatch flag
 - The queue, audit log and accuracy cases are split into pages
 - New login page, side menu and layout
+- The claim page shows each step while the files are being read
+- **Fixed:** a question typed in **Ask** was lost when another tab was opened
+- **Fixed:** a file dropped beside the upload box made the browser leave the form
+- **Fixed:** the previous page image stayed on the screen until the next one was loaded
+- Files that are not a PDF or a photo are refused before the upload
 
 ## Missing documents and streamed answers
 

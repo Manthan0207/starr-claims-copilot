@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError } from "../api";
 import { ErrorNote } from "../components/Badges";
+import { Spinner } from "../components/Loading";
 import { money } from "../format";
+import { useTitle } from "../hooks";
 import type { User } from "../types";
 
 // A real calculation under the Smart plan: three days in a room above the limit.
@@ -42,6 +44,7 @@ function SampleClaim() {
 }
 
 export function Login({ onLogin }: { onLogin: (user: User) => void }) {
+  useTitle("Log in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
@@ -106,6 +109,7 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
           </div>
           <ErrorNote message={error} />
           <button className="primary" disabled={busy}>
+            {busy && <Spinner />}
             {busy ? "Logging in" : "Log in"}
           </button>
         </form>

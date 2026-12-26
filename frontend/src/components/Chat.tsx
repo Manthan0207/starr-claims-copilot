@@ -3,6 +3,7 @@ import { ApiError, apiStream } from "../api";
 import { DOCUMENTS } from "../format";
 import type { ClaimPage } from "../types";
 import { ErrorNote } from "./Badges";
+import { Loading } from "./Loading";
 
 interface Reply {
   question: string;
@@ -34,7 +35,7 @@ function Typed({ text }: { text: string }) {
     const timer = setTimeout(() => setLength(length + Math.max(2, Math.ceil((text.length - length) / 25))), 20);
     return () => clearTimeout(timer);
   }, [length, text]);
-  return <p>{text ? text.slice(0, length) : <span className="muted">Reading the claim</span>}</p>;
+  return text ? <p>{text.slice(0, length)}</p> : <Loading text="Reading the claim" />;
 }
 
 export function Chat({ claimId, pages, onShowPage }: Props) {

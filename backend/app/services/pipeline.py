@@ -29,7 +29,7 @@ from app.llm.clauses import explain, rule_citations
 from app.llm.gemini import Image, ModelUnavailableError, is_enabled
 from app.llm.second_look import merge, read_with_model
 from app.policies.library import clauses_for
-from app.rules.engine import adjudicate, claim_type_for
+from app.rules.engine import adjudicate, claim_type_for, plural
 from app.rules.models import ClaimType, Decision, Policy
 from app.rules.rulesets import RuleSet, ruleset_for
 from app.services import audit, hospitals, jobs
@@ -314,7 +314,9 @@ def evaluate(
 ) -> dict[str, Any]:
     """Run the rules and return a JSON-ready result."""
     if policy is None:
-        return _manual_result("Policy was not found in the core system", assembled)
+        return _manual_result(
+            "Policy was not found in the core system. Check the policy number", assembled
+        )
     found = {reading.data.doc_type for reading in assembled.readings}
     blocking = [name for name in assembled.missing if name in ("admission_date", "bill lines")]
     if blocking:
@@ -374,7 +376,10 @@ def _page_notes(assembled: AssembledClaim) -> list[str]:
         if issues:
             notes.append(f"Check the {reading.data.doc_type} page: {', '.join(issues)}")
     if unknown:
-        notes.append(f"{unknown} page(s) not recognised. Check them for bills that were missed")
+        notes.append(
+            f"{plural(unknown, 'page')} not recognised as a claim document."
+            " Check that no bill was missed"
+        )
     return notes
 
 

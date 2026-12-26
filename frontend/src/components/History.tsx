@@ -1,4 +1,4 @@
-import { CLAIM_TYPES, DECISIONS, FLAGS, money, when, words } from "../format";
+import { CLAIM_TYPES, DECISIONS, FLAGS, money, STEPS, when, words } from "../format";
 import type { AuditEntry, OfficerDecision } from "../types";
 
 const CORE: Record<string, string> = {
@@ -10,7 +10,7 @@ const CORE: Record<string, string> = {
   failed: "Not sent yet. It will be retried",
 };
 
-const NAMES: Record<string, string> = { ...DECISIONS, ...CLAIM_TYPES, ...FLAGS };
+const NAMES: Record<string, string> = { ...DECISIONS, ...CLAIM_TYPES, ...FLAGS, ...STEPS };
 
 function show(key: string, value: unknown): string {
   if (typeof value === "number" && key.endsWith("amount")) return money(value);

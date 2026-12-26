@@ -66,12 +66,22 @@ export async function apiStream<T>(path: string, body: unknown, onPart: (part: T
   }
 }
 
-export const MAX_FILE_SIZE = 25 * 1024 * 1024;
+const MAX_FILE_SIZE = 25 * 1024 * 1024;
+
+const IMAGE_NAME = /\.(jpe?g|png|webp|heic|heif|avif|tiff?|bmp|gif)$/i;
+
+/** Explain why a file cannot be used, or return an empty text. */
+export function fileProblem(file: File): string {
+  const isReadable = file.type === "application/pdf" || /\.pdf$/i.test(file.name) || IMAGE_NAME.test(file.name);
+  if (!isReadable) return `${file.name} is not a PDF or a photo`;
+  if (file.size === 0) return `${file.name} is empty`;
+  return file.size > MAX_FILE_SIZE ? `${file.name} is larger than 25 MB` : "";
+}
 
 /** Send files straight to storage, then return their saved paths. */
 export async function uploadFiles(files: File[], onProgress?: (done: number) => void) {
-  const tooLarge = files.find((file) => file.size > MAX_FILE_SIZE);
-  if (tooLarge) throw new ApiError(0, `${tooLarge.name} is larger than 25 MB`);
+  const problem = files.map(fileProblem).find(Boolean);
+  if (problem) throw new ApiError(0, problem);
   const targets = await api<{ url: string; path: string }[]>("/claims/uploads", {
     method: "POST",
     body: { count: files.length },

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DOCUMENTS, words } from "../format";
+import { Loading } from "./Loading";
 import type { Box, ClaimPage } from "../types";
 
 export interface Highlight {
@@ -13,19 +14,21 @@ interface Props {
   highlight: Highlight | null;
   pageId: string | null;
   onSelectPage: (pageId: string) => void;
+  working: boolean;
 }
 
 const PADDING = 0.6;
 // Links are valid for an hour. Reusing one avoids loading the same image on every refresh.
 const LINK_MS = 50 * 60 * 1000;
 
-export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props) {
+export function DocumentViewer({ pages, highlight, pageId, onSelectPage, working }: Props) {
   // The bill is what an officer checks first.
   const first = pages.find((item) => item.doc_type === "bill") ?? pages[0];
   const page = pages.find((item) => item.id === pageId) ?? first;
   const [zoom, setZoom] = useState(1);
   const [showAll, setShowAll] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState<string | null>(null);
   const mark = useRef<HTMLDivElement>(null);
   const links = useRef(new Map<string, { url: string | null; saved: number }>());
 
@@ -40,7 +43,19 @@ export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props
     mark.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
   }, [highlight, page?.id]);
 
-  if (!page) return <p className="empty">Pages appear here as they are read.</p>;
+  if (!page && working) {
+    return (
+      <section className="viewer waiting" aria-label="Claim documents">
+        <div className="paper" aria-hidden="true">
+          {Array.from({ length: 11 }, (_, line) => (
+            <span key={line} />
+          ))}
+        </div>
+        <p className="muted">Pages appear here as they are read</p>
+      </section>
+    );
+  }
+  if (!page) return <p className="panel empty">No page of this claim could be read.</p>;
 
   const place = (box: Box) => ({
     left: `${box[0] * 100}%`,
@@ -82,10 +97,18 @@ export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props
       <div className="canvas">
         <div className="sheet" style={{ width: `${zoom * 100}%` }}>
           {image && !failed ? (
-            <img src={image} alt={`${words(page.doc_type)} page`} onError={() => setFailed(true)} />
+            <img
+              key={page.id}
+              className={loaded === page.id ? "" : "is-loading"}
+              onLoad={() => setLoaded(page.id)}
+              src={image}
+              alt={`${words(page.doc_type)} page`}
+              onError={() => setFailed(true)}
+            />
           ) : (
             <p className="empty">This page image could not be loaded. Refresh to try again.</p>
           )}
+          {image && !failed && loaded !== page.id && <Loading text="Loading page" />}
           {showAll &&
             Object.entries(page.data.fields).map(([name, field]) => (
               <div key={name} className="mark soft" style={place(field.box)} title={`${words(name)}: ${field.value}`} />

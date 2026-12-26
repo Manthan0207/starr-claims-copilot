@@ -2,7 +2,7 @@ import { useState } from "react";
 import { DecisionBadge, ErrorNote } from "../components/Badges";
 import { Pagination } from "../components/Pagination";
 import { day, money, words } from "../format";
-import { useData } from "../hooks";
+import { useData, useTitle } from "../hooks";
 import type { Decision } from "../types";
 
 interface Score {
@@ -50,6 +50,7 @@ const ROWS: [string, (score: Score) => string][] = [
 export function Evals() {
   const { data, error, reload } = useData<Report | null>("/evals");
   const [page, setPage] = useState(1);
+  useTitle("Accuracy");
   if (error) return <ErrorNote message={error} onRetry={reload} />;
   if (!data) return <p className="loading">No accuracy report is available yet</p>;
   const { gold_set: gold, change_request: change } = data;

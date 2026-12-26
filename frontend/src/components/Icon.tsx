@@ -9,6 +9,7 @@ const SHAPES = {
   upload: "M12 16V4M7 9l5-5 5 5M4 16v4h16v-4",
   back: "M14 6l-6 6 6 6",
   forward: "M10 6l6 6-6 6",
+  close: "M6 6l12 12M18 6L6 18",
   check: "M5 12.5l4.5 4.5L19 7.5",
 } as const;
 

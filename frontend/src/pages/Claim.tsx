@@ -7,8 +7,9 @@ import { DecisionForm } from "../components/DecisionForm";
 import { DocumentViewer, type Highlight } from "../components/DocumentViewer";
 import { AuditList, DecisionList } from "../components/History";
 import { Icon } from "../components/Icon";
+import { Loading, ReadingProgress, Spinner } from "../components/Loading";
 import { FLAGS, money, when, words } from "../format";
-import { useData } from "../hooks";
+import { useData, useTitle } from "../hooks";
 import type { ClaimDetail, Citation, User } from "../types";
 
 const FIELDS = [
@@ -34,7 +35,7 @@ const TABS = ["Calculation", "Extracted data", "Policy clauses", "Ask", "History
 
 /** Refresh often only while something is still changing. */
 function refreshInterval(data: ClaimDetail | null): number {
-  if (!data || data.claim.status === "queued" || data.claim.status === "processing") return 4000;
+  if (!data || data.claim.status === "queued" || data.claim.status === "processing") return 2000;
   const isSending = data.decisions.some((item) => item.core_status === "pending" || item.core_status === "sent");
   return isSending || !data.adjudication?.explanation ? 6000 : 30000;
 }
@@ -50,16 +51,20 @@ function ClaimView({ id, user }: { id: string; user: User }) {
   const [pageId, setPageId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [actionError, setActionError] = useState("");
-  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState("");
   const navigate = useNavigate();
   const { state } = useLocation();
 
+  useTitle(data?.claim.claim_ref ?? "Claim");
+
   const openNext = async () => {
+    setBusy("next");
     try {
       const next = await api<{ id: string | null }>(`/claims/${id}/next`);
       navigate(next.id ? `/claims/${next.id}` : "/", { state });
     } catch (caught) {
       setActionError((caught as ApiError).message);
+      setBusy("");
     }
   };
 
@@ -72,32 +77,47 @@ function ClaimView({ id, user }: { id: string; user: User }) {
     setPageId(page);
   };
 
-  if (!data) return error ? <ErrorNote message={error} onRetry={reload} /> : <p className="loading">Loading claim</p>;
+  if (!data && error) {
+    return (
+      <section className="panel empty">
+        <h1>This claim could not be opened</h1>
+        <p>{error}</p>
+        <div className="actions">
+          <Link to="/" className="button primary">
+            Back to queue
+          </Link>
+          <button onClick={reload}>Try again</button>
+        </div>
+      </section>
+    );
+  }
+  if (!data) return <Loading text="Loading claim" />;
 
   const { claim, adjudication, policy } = data;
   const result = adjudication?.result;
   const working = claim.status === "queued" || claim.status === "processing";
-  const read = data.documents.filter((document) => document.status !== "queued").length;
 
   const act = async (path: string, method: string, body?: unknown) => {
+    setBusy(path);
     setActionError("");
     try {
       await api(`/claims/${id}${path}`, { method, body });
       await reload();
     } catch (caught) {
       setActionError((caught as ApiError).message);
+    } finally {
+      setBusy("");
     }
   };
 
   const addFiles = async (files: File[]) => {
-    setAdding(true);
+    setBusy("/files");
     setActionError("");
     try {
       await act("/files", "POST", { files: await uploadFiles(files) });
     } catch (caught) {
       setActionError((caught as ApiError).message);
-    } finally {
-      setAdding(false);
+      setBusy("");
     }
   };
   const canAddFiles = !working && (claim.status !== "decided" || data.decisions[0]?.decision === "query");
@@ -118,15 +138,15 @@ function ClaimView({ id, user }: { id: string; user: User }) {
         </div>
         <div className="actions">
           {canAddFiles && (
-            <label className="button add-files">
-              <Icon name="upload" />
-              {adding ? "Uploading" : "Add files"}
+            <label className="button add-files" aria-disabled={busy !== ""}>
+              {busy === "/files" ? <Spinner /> : <Icon name="upload" />}
+              {busy === "/files" ? "Uploading" : "Add files"}
               <input
                 type="file"
                 multiple
                 className="hidden-input"
                 accept="application/pdf,image/*"
-                disabled={adding}
+                disabled={busy !== ""}
                 onChange={(e) => {
                   const files = Array.from(e.target.files ?? []);
                   e.target.value = "";
@@ -136,9 +156,13 @@ function ClaimView({ id, user }: { id: string; user: User }) {
             </label>
           )}
           {!working && claim.status !== "decided" && (
-            <button onClick={() => act("/retry", "POST")}>Process again</button>
+            <button onClick={() => act("/retry", "POST")} disabled={busy !== ""}>
+              {busy === "/retry" && <Spinner />}
+              Process again
+            </button>
           )}
-          <button className={claim.status === "decided" ? "primary" : ""} onClick={openNext}>
+          <button className={claim.status === "decided" ? "primary" : ""} onClick={openNext} disabled={busy !== ""}>
+            {busy === "next" && <Spinner />}
             Next claim
           </button>
         </div>
@@ -146,18 +170,16 @@ function ClaimView({ id, user }: { id: string; user: User }) {
       <ErrorNote message={actionError || error} />
 
       <div className="workspace">
-        <DocumentViewer pages={data.pages} highlight={highlight} pageId={pageId} onSelectPage={selectPage} />
+        <DocumentViewer
+          pages={data.pages}
+          highlight={highlight}
+          pageId={pageId}
+          onSelectPage={selectPage}
+          working={working}
+        />
 
         <div className="side">
-          {working && (
-            <section className="panel" aria-live="polite">
-              <h2>Reading documents</h2>
-              <progress max={data.documents.length} value={read} />
-              <p className="muted">
-                {read} of {data.documents.length} files read
-              </p>
-            </section>
-          )}
+          {working && <ReadingProgress detail={data} />}
           {claim.status === "failed" && <ErrorNote message={claim.error ?? "This claim failed"} />}
           {data.documents
             .filter((document) => document.status === "failed")
@@ -178,7 +200,7 @@ function ClaimView({ id, user }: { id: string; user: User }) {
                 </div>
                 <div className="amounts">
                   <div>
-                    <span>Payable</span>
+                    <span>{data.decisions.length > 0 ? "Recommended" : "Payable"}</span>
                     <strong>{money(result.payable_amount)}</strong>
                   </div>
                   <div>
@@ -192,7 +214,11 @@ function ClaimView({ id, user }: { id: string; user: User }) {
                     {note}
                   </p>
                 ))}
-                <NetworkChoice detail={data} onChange={(network) => act("/network", "PUT", { network })} />
+                <NetworkChoice
+                  detail={data}
+                  busy={busy !== ""}
+                  onChange={(network) => act("/network", "PUT", { network })}
+                />
                 {data.decisions.length > 0 && <DecisionList decisions={data.decisions} />}
                 {(claim.status !== "decided" || user.role === "lead" || data.decisions[0]?.decision === "query") && (
                   <DecisionForm key={adjudication.id + claim.status} detail={data} onDone={reload} />
@@ -229,7 +255,10 @@ function ClaimView({ id, user }: { id: string; user: User }) {
                 {tab === "Calculation" && <Calculation detail={data} onShow={show} />}
                 {tab === "Extracted data" && <Extracted detail={data} onShow={show} />}
                 {tab === "Policy clauses" && <Clauses detail={data} />}
-                {tab === "Ask" && <Chat claimId={id} pages={data.pages} onShowPage={selectPage} />}
+                {/* Kept in place, so the conversation is still there after looking at another tab. */}
+                <div hidden={tab !== "Ask"}>
+                  <Chat claimId={id} pages={data.pages} onShowPage={selectPage} />
+                </div>
                 {tab === "History" && <AuditList entries={data.audit} />}
               </section>
             </>
@@ -253,7 +282,15 @@ function evidence(detail: ClaimDetail, flag: string, pageId: string): Highlight 
   return { pageId, box: name ? fields[name]!.box : null, label: FLAGS[flag] ?? flag };
 }
 
-function NetworkChoice({ detail, onChange }: { detail: ClaimDetail; onChange: (network: boolean) => void }) {
+function NetworkChoice({
+  detail,
+  busy,
+  onChange,
+}: {
+  detail: ClaimDetail;
+  busy: boolean;
+  onChange: (network: boolean) => void;
+}) {
   const { network, network_source: source, status } = detail.claim;
   const text = network === null ? "Network status not known" : network ? "Network hospital" : "Non-network hospital";
   return (
@@ -273,10 +310,10 @@ function NetworkChoice({ detail, onChange }: { detail: ClaimDetail; onChange: (n
       </div>
       {status === "ready" && (
         <div className="choice" role="group" aria-label="Hospital network">
-          <button aria-pressed={network === true} onClick={() => network !== true && onChange(true)}>
+          <button disabled={busy} aria-pressed={network === true} onClick={() => network !== true && onChange(true)}>
             Network
           </button>
-          <button aria-pressed={network === false} onClick={() => network !== false && onChange(false)}>
+          <button disabled={busy} aria-pressed={network === false} onClick={() => network !== false && onChange(false)}>
             Non-network
           </button>
         </div>

@@ -3,6 +3,7 @@ import { api, ApiError } from "../api";
 import { DECISIONS, money } from "../format";
 import type { ClaimDetail, Decision } from "../types";
 import { ErrorNote } from "./Badges";
+import { Spinner } from "./Loading";
 
 interface Props {
   detail: ClaimDetail;
@@ -51,6 +52,7 @@ export function DecisionForm({ detail, onDone }: Props) {
             disabled={busy}
             onClick={() => send({ decision: result.decision, payable_amount: result.payable_amount, reason: "" })}
           >
+            {busy && <Spinner />}
             {busy
               ? "Saving"
               : result.decision === "query"
@@ -110,6 +112,7 @@ export function DecisionForm({ detail, onDone }: Props) {
       <ErrorNote message={error} />
       <div className="actions">
         <button className="primary" disabled={busy}>
+          {busy && <Spinner />}
           {busy ? "Saving" : "Save decision"}
         </button>
         <button type="button" onClick={() => setEditing(false)} disabled={busy}>

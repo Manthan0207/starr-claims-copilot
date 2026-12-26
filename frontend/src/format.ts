@@ -35,6 +35,16 @@ export const FLAGS: Record<string, string> = {
   name_age_mismatch: "Name or age mismatch",
 };
 
+export const STEPS: Record<string, string> = {
+  read_document: "Read one file",
+  fetch_policy: "Get the policy",
+  adjudicate: "Calculate the decision",
+  explain: "Explain the decision",
+  push_core: "Send to the core system",
+};
+
+export const count = (value: number, name: string) => `${value} ${name}${value === 1 ? "" : "s"}`;
+
 export const DOCUMENTS: Record<string, string> = {
   bill: "Hospital bill",
   discharge: "Discharge summary",

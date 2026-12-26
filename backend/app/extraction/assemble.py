@@ -10,6 +10,7 @@ from decimal import Decimal
 from app.extraction.models import BillItem, Box, DocType, PageData
 from app.fraud.names import same_person
 from app.rules.categories import is_room
+from app.rules.engine import plural
 from app.rules.models import BillLine, ClaimFacts, Policy, RoomStay
 
 
@@ -189,7 +190,7 @@ def _repair_discharge_date(fields: dict[str, Resolved], lines: Sequence[ClaimLin
     # A bill without a room means the patient left on the same day.
     days = int(Decimal(room.value)) if room else 0
     estimate = date.fromisoformat(admitted.value) + timedelta(days=days)
-    note = f"Printed as {discharged.value}; estimated from {days} billed room day(s)"
+    note = f"Printed as {discharged.value}; estimated from {plural(days, 'billed room day')}"
     fields["printed_discharge_date"] = discharged
     fields["discharge_date"] = Resolved(
         estimate.isoformat(), discharged.page_id, discharged.box, 0.5, note

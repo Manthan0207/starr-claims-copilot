@@ -1,6 +1,7 @@
 import { ErrorNote } from "../components/Badges";
-import { CLAIM_TYPES, DECISIONS, duration, FLAGS, money, words } from "../format";
-import { useData } from "../hooks";
+import { CLAIM_TYPES, DECISIONS, duration, FLAGS, money, STEPS, words } from "../format";
+import { Loading } from "../components/Loading";
+import { useData, useTitle } from "../hooks";
 
 interface MetricsData {
   totals: {
@@ -29,14 +30,6 @@ interface MetricsData {
   model_cost_inr_per_claim: number;
 }
 
-const STEPS: Record<string, string> = {
-  read_document: "Read one file",
-  fetch_policy: "Get the policy",
-  adjudicate: "Calculate the decision",
-  explain: "Explain the decision",
-  push_core: "Send to the core system",
-};
-
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="tile">
@@ -48,8 +41,9 @@ function Tile({ label, value, note }: { label: string; value: string; note?: str
 }
 
 export function Metrics() {
+  useTitle("Metrics");
   const { data, error, reload } = useData<MetricsData>("/metrics", 15000);
-  if (!data) return error ? <ErrorNote message={error} onRetry={reload} /> : <p className="loading">Loading metrics</p>;
+  if (!data) return error ? <ErrorNote message={error} onRetry={reload} /> : <Loading text="Loading metrics" />;
   const { totals, decisions } = data;
   const overrideRate = decisions.total ? `${Math.round((decisions.overrides / decisions.total) * 100)}%` : "–";
 

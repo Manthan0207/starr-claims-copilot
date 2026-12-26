@@ -1,10 +1,11 @@
-import { useDeferredValue, useEffect, type MouseEvent } from "react";
+import { useEffect, type MouseEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ClaimType, DecisionBadge, ErrorNote, FlagBadges } from "../components/Badges";
 import { Icon } from "../components/Icon";
+import { LoadingRows, Spinner } from "../components/Loading";
 import { pageCount, Pagination } from "../components/Pagination";
 import { duration, money, when, words } from "../format";
-import { useData } from "../hooks";
+import { useData, useSettled, useTitle } from "../hooks";
 import type { ClaimRow, Paged } from "../types";
 
 const VIEWS = [
@@ -34,7 +35,12 @@ function Progress({ claim }: { claim: ClaimRow }) {
     return (
       <span className="progress">
         <progress max={claim.documents || 1} value={claim.documents_done} aria-label="Files read" />
-        {claim.documents_done} of {claim.documents} files read
+        <span>
+          <Spinner />
+          {claim.documents_done === claim.documents
+            ? "Calculating"
+            : `${claim.documents_done} of ${claim.documents} files read`}
+        </span>
       </span>
     );
   }
@@ -56,13 +62,14 @@ export function Queue() {
   const order = params.get("order") ?? "newest";
   const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
   const size = SIZES.find((value) => value === Number(params.get("size"))) ?? SIZES[0]!;
-  const query = useDeferredValue(search.trim());
-  const { data, error, reload } = useData<QueuePage>(
+  const query = useSettled(search.trim());
+  useTitle("Claims queue");
+  const { data, error, reload, isChanging } = useData<QueuePage>(
     `/claims?${new URLSearchParams({ status: view, group, search: query, order, page: String(page), size: String(size) })}`,
-    6000,
+    (current) => (current?.counts.reading ? 3000 : 6000),
   );
   const rows = data?.items;
-  const visible = GROUPS.filter(([value]) => value === "all" || value === group || data?.counts[value]);
+  const visible = GROUPS.filter(([value], index) => index < 3 || value === group || data?.counts[value]);
 
   const change = (values: Record<string, string>) => {
     setParams(
@@ -140,7 +147,7 @@ export function Queue() {
             <option value="oldest">Oldest first</option>
           </select>
         </div>
-        <div className="table-wrap">
+        <div className="table-wrap" aria-busy={isChanging || query !== search.trim()}>
           <table className="claims">
             <thead>
               <tr>
@@ -154,6 +161,7 @@ export function Queue() {
               </tr>
             </thead>
             <tbody>
+              {!data && !error && <LoadingRows rows={size > 10 ? 10 : size} columns={7} />}
               {rows?.map((claim) => (
                 <tr key={claim.id} onClick={(event) => openRow(event, claim.id)}>
                   <td>
@@ -189,7 +197,6 @@ export function Queue() {
             </tbody>
           </table>
           {rows?.length === 0 && <p className="empty">No claims match this view.</p>}
-          {!data && !error && <p className="empty">Loading claims</p>}
         </div>
         {data && (
           <Pagination
