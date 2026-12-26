@@ -54,7 +54,8 @@ def view_file(path: str, expires: int, signature: str) -> Response:
         content = _local_storage("view", path, expires, signature).load(path)
     except StorageError as error:
         raise HTTPException(404, "File not found") from error
-    return Response(content, media_type="image/jpeg")
+    headers = {"Cache-Control": "private, max-age=3000"}
+    return Response(content, media_type="image/jpeg", headers=headers)
 
 
 @router.put("/files/{path:path}", status_code=204)

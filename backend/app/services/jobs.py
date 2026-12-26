@@ -1,10 +1,13 @@
 """A durable job queue in Postgres. A crashed job is picked up when its lock ends."""
 
+import hashlib
+import hmac
 import logging
 import random
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from uuid import UUID
 
@@ -179,13 +182,20 @@ def wake_workers(count: int = 1) -> None:
     if settings.worker_mode == "thread":
         _wake.set()
     elif settings.worker_mode == "http":
-        for _ in range(count):
-            _call_worker()
+        with ThreadPoolExecutor(count) as pool:
+            for _ in range(count):
+                pool.submit(_call_worker)
+
+
+def worker_key() -> str:
+    """A key made only for worker calls, so the session secret is never sent anywhere."""
+    secret = get_settings().app_secret.get_secret_value().encode()
+    return hmac.new(secret, b"worker", hashlib.sha256).hexdigest()
 
 
 def _call_worker() -> None:
     settings = get_settings()
-    headers = {WORKER_HEADER: settings.app_secret.get_secret_value()}
+    headers = {WORKER_HEADER: worker_key()}
     try:
         # The worker keeps running after this short wait ends.
         httpx.post(

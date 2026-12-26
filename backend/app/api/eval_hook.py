@@ -44,6 +44,12 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
         for url in body.files
     ]
     with transaction() as db:
+        # This hook has no login, so it never replaces a claim that an officer has decided.
+        decided = db.execute(
+            "select id from claims where claim_ref = %s and status = 'decided'", (body.claim_id,)
+        ).fetchone()
+        if decided:
+            return _status_link(request, decided["id"])
         today = db.execute(
             "select count(*) as n from audit_log where action = 'claim_received'"
             " and actor = %s and created_at > now() - interval '1 day'",
@@ -61,6 +67,10 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
             actor=HOOK,
         )
     jobs.wake_workers(3)
+    return _status_link(request, claim_id)
+
+
+def _status_link(request: Request, claim_id: UUID) -> dict[str, str]:
     return {"status_url": f"{_base_url(request)}/api/eval/claims/{claim_id}"}
 
 

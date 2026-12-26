@@ -2,6 +2,7 @@
 
 import ipaddress
 import socket
+import time
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -10,6 +11,7 @@ from app.services.jobs import PermanentError
 
 MAX_BYTES = 25 * 1024 * 1024
 MAX_REDIRECTS = 3
+MAX_SECONDS = 90
 
 
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
@@ -46,6 +48,7 @@ def _check_peer(response: httpx.Response) -> None:
 
 
 def download(url: str) -> bytes:
+    deadline = time.monotonic() + MAX_SECONDS
     with httpx.Client(timeout=30, follow_redirects=False) as http:
         for _ in range(MAX_REDIRECTS + 1):
             check_public_url(url)
@@ -62,5 +65,7 @@ def download(url: str) -> bytes:
                     content += chunk
                     if len(content) > MAX_BYTES:
                         raise PermanentError("File is larger than 25 MB")
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("File host is too slow")
                 return bytes(content)
     raise PermanentError("File link redirects too many times")

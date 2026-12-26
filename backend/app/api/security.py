@@ -9,10 +9,11 @@ import time
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException
+from fastapi import Cookie, Depends, Header, HTTPException, Request
 
 from app.config import get_settings
 from app.db import transaction
+from app.services.jobs import worker_key
 
 COOKIE = "starr_session"
 SESSION_SECONDS = 12 * 3600
@@ -52,7 +53,7 @@ def create_session(user_id: str) -> str:
 
 def _read_session(token: str) -> str | None:
     payload, _, signature = token.partition(".")
-    if not hmac.compare_digest(_sign(payload), signature):
+    if not _same(signature, _sign(payload)):
         return None
     body = json.loads(base64.urlsafe_b64decode(payload))
     return body["user"] if body["expires"] > time.time() else None
@@ -76,10 +77,22 @@ def worker_only(
     authorization: Annotated[str | None, Header()] = None,
 ) -> None:
     """Allow our own calls and the hosting scheduler."""
-    secret = get_settings().app_secret.get_secret_value()
-    given = x_worker_key or (authorization or "").removeprefix("Bearer ")
-    if not hmac.compare_digest(given.encode(), secret.encode()):
+    cron_secret = get_settings().cron_secret.get_secret_value()
+    is_worker = _same(x_worker_key, worker_key())
+    is_scheduler = bool(cron_secret) and _same(authorization, f"Bearer {cron_secret}")
+    if not (is_worker or is_scheduler):
         raise HTTPException(403, "Not allowed")
+
+
+def _same(given: str | None, expected: str) -> bool:
+    return hmac.compare_digest((given or "").encode(), expected.encode())
+
+
+def client_address(request: Request) -> str:
+    """The caller's address. The forwarded header is trusted only on Vercel, which sets it."""
+    if get_settings().vercel:
+        return request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return request.client.host if request.client else ""
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

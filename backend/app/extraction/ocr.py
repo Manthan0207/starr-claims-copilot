@@ -3,6 +3,7 @@
 import io
 import os
 import threading
+from itertools import islice
 
 import numpy as np
 import pypdfium2 as pdfium
@@ -14,6 +15,7 @@ from app.extraction.models import PageText, TextLine
 STANDARD_SIZE = 1100
 DETAILED_SIZE = 1800
 MAX_PAGES = 40
+PHOTO_FORMATS = ("JPEG", "PNG", "WEBP", "HEIF", "AVIF", "TIFF", "BMP", "GIF")
 
 Image.MAX_IMAGE_PIXELS = 60_000_000
 # iPhones save photos as HEIC.
@@ -47,9 +49,10 @@ def load_pages(content: bytes) -> list[Image.Image]:
                 if len(document) > MAX_PAGES:
                     raise UnreadableFileError(f"More than {MAX_PAGES} pages")
                 return [_render(page) for page in document]
-        with Image.open(io.BytesIO(content)) as file:
-            frames = [frame.copy() for frame in ImageSequence.Iterator(file)][:MAX_PAGES]
-        return [_photo(frame) for frame in frames]
+        with Image.open(io.BytesIO(content), formats=PHOTO_FORMATS) as file:
+            # Phones store previews and depth maps as extra pictures. Only TIFF has real pages.
+            count = MAX_PAGES if file.format == "TIFF" else 1
+            return [_photo(frame.copy()) for frame in islice(ImageSequence.Iterator(file), count)]
     except UnreadableFileError:
         raise
     except Exception as error:

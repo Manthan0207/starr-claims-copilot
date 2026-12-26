@@ -2,12 +2,13 @@
 
 import logging
 import threading
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from psycopg import DataError
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
@@ -22,6 +23,17 @@ logger = logging.getLogger(__name__)
 
 RESEND_SECONDS = 3600
 WEB_FOLDER = ROOT / "frontend" / "dist"
+SAFETY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+}
+# The hosted website gets the same policy from vercel.json.
+CONTENT_POLICY = (
+    "default-src 'self'; connect-src 'self' https://*.supabase.co;"
+    " img-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'none';"
+    " form-action 'self'; frame-ancestors 'none'"
+)
 
 
 def _worker_loop(stop: threading.Event) -> None:
@@ -38,11 +50,13 @@ class Website(StaticFiles):
 
     async def get_response(self, path: str, scope: Scope) -> Response:
         try:
-            return await super().get_response(path, scope)
+            response = await super().get_response(path, scope)
         except HTTPException as error:
             if error.status_code != 404 or path.startswith(("api", "assets")):
                 raise
-            return await super().get_response("index.html", scope)
+            response = await super().get_response("index.html", scope)
+        response.headers["Content-Security-Policy"] = CONTENT_POLICY
+        return response
 
 
 def _resend_loop(stop: threading.Event) -> None:
@@ -73,6 +87,24 @@ for module in (auth, claims, reports, internal):
     app.include_router(module.router)
 if get_settings().enable_eval_hook:
     app.include_router(eval_hook.router)
+
+
+@app.middleware("http")
+async def add_safety_headers(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    response.headers.update(SAFETY_HEADERS)
+    if request.url.path.startswith("/api/"):
+        # Medical details must not stay in browser or proxy caches.
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+@app.exception_handler(DataError)
+async def invalid_text(request: Request, error: DataError) -> JSONResponse:
+    logger.info("Invalid characters sent to %s", request.url.path)
+    return JSONResponse({"detail": "The text contains characters that are not allowed"}, 422)
 
 
 @app.exception_handler(Exception)

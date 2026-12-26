@@ -12,6 +12,7 @@ from urllib.parse import quote
 import httpx
 
 from app.config import get_settings
+from app.services.fetch import MAX_BYTES
 
 LINK_SECONDS = 3600
 
@@ -57,10 +58,14 @@ class SupabaseStorage:
         return response
 
     def ensure_bucket(self) -> None:
+        """Create the private bucket, or bring an existing one to the same settings."""
+        body = {"public": False, "file_size_limit": MAX_BYTES}
         response = self._http.get(f"{self._base}/bucket/{self._bucket}")
-        if response.status_code != 200:
-            body = {"id": self._bucket, "name": self._bucket, "public": False}
-            self._request("POST", "/bucket", json=body)
+        if response.status_code == 200:
+            self._request("PUT", f"/bucket/{self._bucket}", json=body)
+        else:
+            names = {"id": self._bucket, "name": self._bucket}
+            self._request("POST", "/bucket", json=names | body)
 
     def save(self, path: str, content: bytes, content_type: str) -> None:
         headers = {"Content-Type": content_type, "x-upsert": "true"}

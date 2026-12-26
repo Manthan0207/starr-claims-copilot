@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.security import hash_password
+from app.config import get_settings
 from app.core.soap import CoreStatus, CoreUnavailableError, PolicyNotFoundError, Submission
 from app.extraction import ocr
 from app.llm.gemini import ModelUnavailableError
@@ -413,3 +414,68 @@ def test_hosted_worker_stays_for_a_quick_retry(client, files, monkeypatch):
     url = submit(client, files)
     pipeline.run_worker_with_retries(30)
     assert client.get(url).json()["status"] == "ready"
+
+
+def test_hook_cannot_replace_a_decided_claim(client, files, db):
+    log_in(client)
+    url = submit(client, files)
+    first = finish(client, url)
+    with db() as connection:
+        connection.execute("update claims set status = 'decided'")
+    assert submit(client, files, bill={"total": "1.00"}) == url
+    assert client.get(url).json() == first
+
+
+def test_worker_key_is_not_the_session_secret(client, monkeypatch):
+    secret = get_settings().app_secret.get_secret_value()
+
+    def call(**headers):
+        return client.post("/api/internal/work", headers=headers).status_code
+
+    assert call() == 403
+    assert call(**{"X-Worker-Key": secret}) == 403
+    assert call(Authorization="Bearer ") == 403
+    assert call(**{"X-Worker-Key": jobs.worker_key()}) == 200
+
+
+def test_forged_address_does_not_reset_the_guess_limit(client):
+    guess = {"email": "officer@test", "password": "wrong"}
+    codes = [
+        client.post(
+            "/api/auth/login", json=guess, headers={"X-Forwarded-For": f"1.1.1.{n}"}
+        ).status_code
+        for n in range(11)
+    ]
+    assert codes[-1] == 429
+
+
+@pytest.mark.parametrize("cookie", ["x", "x.y", "e30.\u00e9", "."])
+def test_broken_session_is_refused(client, cookie):
+    headers = {"Cookie": f"starr_session={cookie}".encode()}
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+
+
+def test_unusual_characters_give_a_clear_error(client, files):
+    log_in(client)
+    assert client.get("/api/claims?search=%00").status_code == 422
+
+
+def test_answers_are_not_cached_or_framed(client):
+    headers = client.get("/api/health").headers
+    assert headers["cache-control"] == "no-store"
+    assert headers["x-frame-options"] == "DENY"
+    assert headers["x-content-type-options"] == "nosniff"
+
+
+def test_questions_leave_room_for_reading_claims(client, files, db, monkeypatch):
+    log_in(client)
+    submit(client, files)
+    pipeline.run_worker(30)
+    claim = client.get("/api/claims").json()[0]["id"]
+    with db() as connection:
+        connection.execute(
+            "insert into llm_calls (purpose, model, succeeded)"
+            " select 'chat', 'test', true from generate_series(1, 6)"
+        )
+    reply = client.post(f"/api/claims/{claim}/chat", json={"question": "Who is the patient?"})
+    assert reply.status_code == 429

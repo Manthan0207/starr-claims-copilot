@@ -24,6 +24,12 @@ def test_iphone_photo_is_opened():
     assert load_pages(saved(Image.new("RGB", (64, 64), "white"), "HEIF"))[0].size == (64, 64)
 
 
+def test_extra_pictures_inside_a_phone_photo_are_ignored():
+    photo = Image.new("RGB", (64, 64), "white")
+    content = saved(photo, "MPO", save_all=True, append_images=[photo])
+    assert len(load_pages(content)) == 1
+
+
 def test_every_page_of_a_tiff_is_read():
     page = Image.new("RGB", (20, 20), "white")
     assert len(load_pages(saved(page, "TIFF", save_all=True, append_images=[page, page]))) == 3

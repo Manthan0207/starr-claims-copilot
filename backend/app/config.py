@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     core_password: SecretStr = SecretStr("")
 
     app_secret: SecretStr = Field(min_length=32)
+    # Sent by the hosting scheduler with the daily job.
+    cron_secret: SecretStr = SecretStr("")
     enable_eval_hook: bool = False
     # Protects the free hosting limits, because the hook has no login.
     eval_hook_daily_limit: int = 400
@@ -35,6 +37,8 @@ class Settings(BaseSettings):
     worker_mode: str = "thread"
     worker_threads: int = 2
     public_url: str = ""
+    # Set by Vercel to "1".
+    vercel: str = ""
     # Set by Vercel to the production domain, without a scheme.
     vercel_project_production_url: str = ""
 

@@ -4,12 +4,14 @@ import re
 
 import httpx
 import pytest
+from lxml import etree
 
 from app.core.soap import (
     CoreClient,
     CoreUnavailableError,
     MemorySessionStore,
     PolicyNotFoundError,
+    _envelope,
 )
 
 POLICY_XML = (
@@ -144,3 +146,8 @@ def test_a_lost_reply_does_not_submit_twice():
     assert result.reference_number == "R1"
     assert core.submissions == {"REQ-1": "R1"}
     assert core.operations.count("SubmitClaimDecision") == 2
+
+
+def test_remarks_with_odd_characters_stay_valid_xml():
+    content = _envelope("SubmitClaimDecision", {"Remarks": "a\x00b\x0b <c> & ₹"})
+    assert etree.fromstring(content).findtext(".//{*}Remarks") == "a b  <c> & ₹"

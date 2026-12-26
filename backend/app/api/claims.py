@@ -25,6 +25,8 @@ router = APIRouter(prefix="/api/claims", tags=["claims"])
 
 UPLOAD_FOLDER = "uploads"
 MAX_FILES = 40
+# Leaves most of the free model limit for reading claims.
+QUESTIONS_PER_MINUTE = 6
 
 
 class NewFile(BaseModel):
@@ -342,6 +344,13 @@ def chat(claim_id: UUID, body: Question, user: CurrentUser) -> dict[str, Any]:
     detail = get_claim(claim_id, user)
     if not detail["adjudication"]:
         raise HTTPException(409, "This claim is still being processed")
+    with transaction() as db:
+        recent = db.execute(
+            "select count(*) as n from llm_calls where purpose = 'chat'"
+            " and created_at > now() - interval '1 minute'"
+        ).fetchone()
+    if recent["n"] >= QUESTIONS_PER_MINUTE:
+        raise HTTPException(429, "Many questions at once. Please try again in a minute")
     pages = [
         {
             "page_id": str(page["id"]),

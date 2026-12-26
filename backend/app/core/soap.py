@@ -2,6 +2,7 @@
 
 import logging
 import random
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 NAMESPACE = "http://starrhealth.example/core/v1"
 MAX_ATTEMPTS = 5
 MAX_LOGINS = 3
+# Characters that XML 1.0 does not allow.
+_NOT_XML = re.compile(r"[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 
 class CoreError(Exception):
@@ -178,7 +181,9 @@ class CoreClient:
 
 
 def _envelope(operation: str, values: dict[str, str]) -> bytes:
-    body = "".join(f"<{name}>{escape(value)}</{name}>" for name, value in values.items())
+    body = "".join(
+        f"<{name}>{escape(_NOT_XML.sub(' ', value))}</{name}>" for name, value in values.items()
+    )
     return (
         '<?xml version="1.0" encoding="utf-8"?>'
         '<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>'

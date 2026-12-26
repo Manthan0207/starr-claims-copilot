@@ -7,6 +7,7 @@ from app.api.security import (
     CurrentUser,
     User,
     check_password,
+    client_address,
     create_session,
     hash_password,
 )
@@ -27,8 +28,7 @@ class Login(BaseModel):
 @router.post("/login")
 def login(body: Login, request: Request, response: Response) -> User:
     email = body.email.strip().lower()
-    address = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    who = f"{email}|{address or (request.client.host if request.client else '')}"[:300]
+    who = f"{email}|{client_address(request)}"[:300]
     with transaction() as db:
         failures = db.execute(
             "select count(*) as n from login_failures where who = %s"
@@ -43,6 +43,7 @@ def login(body: Login, request: Request, response: Response) -> User:
     with transaction() as db:
         if row is None or not is_correct:
             db.execute("insert into login_failures (who) values (%s)", (who,))
+            db.execute("delete from login_failures where failed_at < now() - interval '1 day'")
         else:
             db.execute("delete from login_failures where who = %s", (who,))
             audit.record(db, "logged_in", claim_id=None, actor=row["email"])
