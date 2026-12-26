@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from app.extraction.models import BillItem, Box, DocType, PageData
 from app.fraud.names import same_person
+from app.rules.categories import is_room
 from app.rules.models import BillLine, ClaimFacts, Policy, RoomStay
 
 
@@ -163,7 +164,7 @@ def _repair_discharge_date(fields: dict[str, Resolved], lines: Sequence[ClaimLin
     if not (admitted and discharged and lines) or discharged.value >= admitted.value:
         return
     room = fields.get("room_days")
-    if not room and any("room" in line.item.description.lower() for line in lines):
+    if not room and any(is_room(line.item.description) for line in lines):
         return
     # A bill without a room means the patient left on the same day.
     days = int(Decimal(room.value)) if room else 0
@@ -184,12 +185,14 @@ def to_facts(claim: AssembledClaim, network: bool | None) -> ClaimFacts:
     if not days and discharge_date:
         days = str(max((discharge_date - admitted).days, 1))
     days = str(max(int(Decimal(days)), 1)) if days else None
+    room_lines = [line.item for line in claim.lines if is_room(line.item.description)]
     if not rate and days:
-        room_lines = [line.item for line in claim.lines if "room" in line.item.description.lower()]
         rate = str(sum(i.amount for i in room_lines) / int(days)) if room_lines else None
     room = None
     if rate and days and Decimal(rate) > 0:
-        kind = (claim.get("room_type") or "").lower()
+        # Without a printed room type, the ICU limit needs every room line to say ICU.
+        only_icu = room_lines and all("icu" in item.description.lower() for item in room_lines)
+        kind = (claim.get("room_type") or ("icu" if only_icu else "")).lower()
         room = RoomStay(Decimal(rate), int(days), is_icu="icu" in kind or "intensive" in kind)
     code = claim.get("diagnosis_code")
     return ClaimFacts(

@@ -3,10 +3,11 @@ from decimal import Decimal
 
 import pytest
 
+from app.extraction.assemble import PageReading, assemble, to_facts
 from app.extraction.models import DocType
 from app.extraction.parse import parse_page, problems
 from app.extraction.text import clean_diagnosis, find_amount, find_date, split_name, split_words
-from app.rules.categories import categorise, mentions_daycare
+from app.rules.categories import categorise, is_summary, mentions_daycare
 from tests.helpers import bill_rows, discharge_rows, page
 
 
@@ -93,3 +94,41 @@ def test_joined_words_are_repaired():
 )
 def test_similar_bill_items_are_not_confused(description, category):
     assert categorise(description) == category
+
+
+def bill_with(*lines, total):
+    rows = bill_rows(total=total)
+    start = rows.index(("Particulars", "Amount (Rs)")) + 1
+    end = next(i for i, row in enumerate(rows) if row[0] == "TOTAL")
+    return parse_page(page([*rows[:start], *lines, *rows[end:]]))
+
+
+def test_subtotals_are_not_counted_as_charges():
+    lines = [("Room rent", "10,000.00"), ("Section total", "10,000.00"), ("Pharmacy", "3,000.00")]
+    data = bill_with(*lines, ("Sub Total", "13,000.00"), total="13,000.00")
+    assert [item.amount for item in data.items] == [10_000, 3_000]
+    assert problems(data) == []
+
+
+@pytest.mark.parametrize("printed", ["500.00", "-500.00", "(500.00)"])
+def test_discount_is_taken_off_the_bill(printed):
+    data = bill_with(("Room rent", "10,000.00"), ("Discount", printed), total="9,500.00")
+    assert [item.amount for item in data.items] == [10_000, -500]
+    assert problems(data) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("Room Total", True), ("Net Amount", False), ("Total knee replacement implant", False)],
+)
+def test_summary_lines(text, expected):
+    assert is_summary(text) is expected
+
+
+@pytest.mark.parametrize(("wording", "is_icu"), [("Bed charges", False), ("ICU charges", True)])
+def test_room_limit_needs_no_printed_rate(wording, is_icu):
+    rows = [row for row in bill_rows() if row[0] != "Room:"]
+    rows = [(wording, *row[1:]) if row[0] == "Room rent" else row for row in rows]
+    claim = assemble([PageReading("1", parse_page(page(rows)))], None)
+    room = to_facts(claim, None).room
+    assert (room.rate_per_day, room.days, room.is_icu) == (5_000, 2, is_icu)

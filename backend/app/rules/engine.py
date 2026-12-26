@@ -106,7 +106,9 @@ def _line_result(
             payable = rupees(billed * limit / room.rate_per_day)
             return LineResult(description, category, billed, payable, reason, "4.2")
     reason = "Payable in full"
-    if category == cat.OTHER:
+    if billed < 0:
+        reason = "Discount given by the hospital"
+    elif category == cat.OTHER:
         reason = "Payable in full; item not in the standard list, please check"
     return LineResult(description, category, billed, rupees(billed), reason, "2.1")
 

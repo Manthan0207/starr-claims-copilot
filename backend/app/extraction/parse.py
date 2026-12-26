@@ -5,9 +5,9 @@ from decimal import Decimal
 from itertools import pairwise
 
 from app.extraction.layout import Layout, join_boxes
-from app.extraction.models import BillItem, DocType, Field, PageData, PageText
+from app.extraction.models import BillItem, Box, DocType, Field, PageData, PageText
 from app.extraction.text import clean_diagnosis, find_amount, find_date, split_name, split_words
-from app.rules.categories import mentions_daycare
+from app.rules.categories import is_discount, is_room, is_summary, mentions_daycare
 
 _ROOM = re.compile(
     r"^(?P<kind>.*?)\s*@\s*(?:Rs|INR|\u20b9)?\.?\s*(?P<rate>[\d,.]+)\s*/?\s*day\D{0,4}(?P<days>\d+)",
@@ -81,6 +81,15 @@ def _hospital(reader: _Reader) -> None:
             return
 
 
+def bill_item(description: str, amount: Decimal, box: Box, score: float) -> BillItem | None:
+    """Build a bill line. Subtotals are skipped and discounts are taken off."""
+    if is_summary(description):
+        return None
+    if is_discount(description):
+        amount = -abs(amount)
+    return BillItem(description, amount, box, score)
+
+
 def _bill_items(reader: _Reader) -> tuple[BillItem, ...]:
     layout = reader.layout
     keys = [re.sub(r"[^a-z]", "", item.line.text.lower()) for item in layout.items]
@@ -91,7 +100,7 @@ def _bill_items(reader: _Reader) -> tuple[BillItem, ...]:
     if header is None or total is None:
         return ()
     top, bottom = layout.items[header].middle, layout.items[total].middle
-    items = []
+    items: list[BillItem | None] = []
     for item in layout.items:
         text = item.line.text
         inside = top + 0.4 * layout.line_height < item.middle < bottom - 0.4 * layout.line_height
@@ -101,18 +110,18 @@ def _bill_items(reader: _Reader) -> tuple[BillItem, ...]:
         joined = re.match(r"^(\D+?)\s*([\d,]+[.,]\d\d)$", text)
         if joined and (amount := find_amount(joined[2])) is not None:
             items.append(
-                BillItem(
-                    split_words(joined[1].strip(" .:")), amount, item.line.box, item.line.score
+                bill_item(
+                    split_words(joined[1].strip(" .:-")), amount, item.line.box, item.line.score
                 )
             )
             continue
         value = layout.right_of(item)
-        amount = find_amount(value.line.text) if value else None
+        amount = find_amount(value.line.text.strip(" -()")) if value else None
         if value and amount is not None:
             box = join_boxes(item.line.box, value.line.box)
             score = min(item.line.score, value.line.score)
-            items.append(BillItem(split_words(text.strip(" .:")), amount, box, score))
-    return tuple(items)
+            items.append(bill_item(split_words(text.strip(" .:")), amount, box, score))
+    return tuple(item for item in items if item)
 
 
 def _parse_bill(reader: _Reader) -> tuple[BillItem, ...]:
@@ -230,7 +239,7 @@ def problems(data: PageData) -> list[str]:
         elif total is not None and total != sum(item.amount for item in data.items):
             issues.append("total differs from lines")
         rate, days = data.number("room_rate"), data.number("room_days")
-        rooms = [i.amount for i in data.items if "room" in i.description.lower()]
+        rooms = [i.amount for i in data.items if is_room(i.description)]
         if rate and days and rooms and sum(rooms) != rate * days:
             issues.append("room rent differs from rate and days")
         if rooms and not rate:

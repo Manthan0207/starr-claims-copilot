@@ -5,8 +5,8 @@ from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.extraction.models import BillItem, Box, DocType, Field, PageData
-from app.extraction.parse import problems
+from app.extraction.models import Box, DocType, Field, PageData
+from app.extraction.parse import bill_item, problems
 from app.extraction.text import clean_diagnosis, find_date
 from app.llm.gemini import Image, ModelUnavailableError, ask
 
@@ -104,9 +104,10 @@ def _to_page(answer: dict[str, Any]) -> PageData:
     if "room_days" in fields:
         add("room_days", max(int(Decimal(fields["room_days"].value)), 1))
     items = tuple(
-        BillItem(item["description"], amount, WHOLE_PAGE, CONFIDENCE)
+        line
         for item in answer["items"]
         if (amount := _decimal(item["amount"])) is not None
+        and (line := bill_item(item["description"], amount, WHOLE_PAGE, CONFIDENCE))
     )
     return PageData(DocType(answer["doc_type"]), fields, items)
 

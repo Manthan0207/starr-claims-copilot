@@ -71,6 +71,11 @@ _KEYWORDS: tuple[tuple[str, str], ...] = (
     (r"^ot$|operat(ion|ing)theat", "ot"),
 )
 
+_SUMMARY = re.compile(
+    r"total$|^(sub|section|gross|net|page|group|grand)?total(amount|charges|bill|billamount)?$"
+    r"|^(advance|deposit|balance)(paid|amount|due|received|payable|refund)*$"
+)
+
 # Clause 3.2 conditions, matched against text with spaces and punctuation removed.
 _SPECIFIC_WAITING: dict[str, str] = {
     "cataract": r"cataract|phacoemuls|nuclearsclerosis|\(h2[56]",
@@ -120,6 +125,19 @@ def categorise(description: str) -> str:
     category = _LOOKUP[match[0]] if match else OTHER
     # Only the attendant's food is excluded, not the patient's.
     return OTHER if category == "attendant_diet" and "atten" not in key else category
+
+
+def is_room(description: str) -> bool:
+    return categorise(description) == ROOM
+
+
+def is_summary(description: str) -> bool:
+    """Tell a subtotal, advance or balance from a real charge."""
+    return bool(_SUMMARY.search(re.sub(r"[^a-z]", "", description.lower())))
+
+
+def is_discount(description: str) -> bool:
+    return bool(re.search(r"discount|concession|rebate", description, re.IGNORECASE))
 
 
 def specific_waiting_condition(diagnosis: str, procedure: str) -> str | None:
