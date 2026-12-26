@@ -68,7 +68,9 @@ Run with `uv run python -m evals.run`. The full report, with every case, is in [
 
 | | Result |
 |---|---|
-| Reading all pages of a claim, times added up | 21 s median, 29 s longest, on a laptop reading 4 pages at once |
+| Reading all pages of a claim, times added up | 24 s median, 34 s longest, on a laptop reading 4 pages at once |
+| Live site, one new claim through the test hook | 17 s from sending to result |
+| Live site, five new claims sent together | 14 to 47 s, all correct |
 | Rules and fraud checks | Under 1 ms |
 | Reading cost | ₹0 for clear pages: OCR runs on our own server |
 | Model cost | About ₹0.14 a claim at paid prices, mostly clause explanations. Measured on 34 claims, at ₹90 to the dollar. The demo uses the free tier |
@@ -85,6 +87,16 @@ docker compose up --build
 ```
 
 Open http://localhost:8080 and log in with the test logins above.
+
+### On Vercel
+
+The website and the server are two services in one project, described in `vercel.json`.
+
+1. Create a Supabase project in Mumbai (`ap-south-1`) and fill in `.env`.
+2. Run `uv run python -m app.setup --pack` once from `backend` to create the tables, test logins and sample claims.
+3. Import the repository in Vercel and keep the root directory unchanged.
+4. Add the settings from `.env`, with `WORKER_MODE=http` and a separate random `CRON_SECRET`.
+5. Turn on **Enable access to System Environment Variables** and deploy again. The server does not start without it.
 
 ### For development
 
@@ -182,6 +194,9 @@ frontend/src             Officer workbench
 - OCR rules were built on the layouts in the sample pack. A very different hospital layout may need the model or an officer.
 - Real handwriting has not been measured. The handwritten samples in the pack use a handwriting font.
 - Starr's hospital network list is not connected. When a claim does not include the status, the officer sets it once and the app remembers it for that hospital.
+- A wrong policy number cannot be corrected on a saved claim. The claim has to be sent again under a new number.
+- A bill with no admission or discharge date, such as one from an outside pharmacy, always goes to an officer.
+- The demo runs on free plans with monthly limits. They are enough for a demo and not for real volume.
 - The model's free tier allows a limited number of calls a minute. When it is reached, claims still finish; the officer sees rule-based clause text and the model explanation follows later.
 - The demo uses Google's Gemini free tier, which is suitable only for made-up data. See [data residency](docs/ROLLOUT.md#data-residency).
 
@@ -196,6 +211,7 @@ AI was used heavily, both to build this project and inside it.
 | Planning, code, tests, documents | Claude Code (Claude Opus) | Wrote most of the code, tests and documents from the brief and my instructions |
 | Checking the rules | Claude Code | Compared the policy wordings with the 20 known claims. This settled the rounding; the approve limit is still an assumption |
 | Reviews | Claude Code | Separate reviews of the code and of the rules, including a second calculator written only from the policy documents |
+| Testing | Claude Code | Wrote and ran browser tests, tried unusual and unrelated files, and checked the live site |
 | Expected amounts in the 14 new claims | Claude Code | Worked out from the client's text, without the rules engine |
 
 **Inside the product**

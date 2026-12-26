@@ -89,4 +89,4 @@ In production we would also replay the open queue on both versions and compare b
 | Core system | Existing Starr connection |
 | Logs | Logs hold steps and errors, not documents. An error message can contain a value from a claim, so logs must stay in India too |
 
-**The demo is not the production setup.** It holds only synthetic claims. Its Gemini free tier does not guarantee processing in India and may use content to improve Google's products. It receives images of unclear pages, claim facts for clause explanations, and questions asked in the claim chat. This is acceptable for made-up data and would not be for real patients.
+**The demo is not the production setup.** It holds only synthetic claims. Its server, database and files are in Mumbai, but its Gemini free tier does not guarantee processing in India and may use content to improve Google's products. It receives images of unclear pages, claim facts for clause explanations, and questions asked in the claim chat. This is acceptable for made-up data and would not be for real patients.

@@ -28,6 +28,18 @@ flowchart LR
 
 Dotted lines to the model are optional. With no model key, claims are still read, calculated and decided.
 
+## Where it runs
+
+| Part | Demo | On-prem |
+|---|---|---|
+| Website | Vercel, static files | Same container as the server |
+| Server | Vercel function in Mumbai | Docker container |
+| Worker | The same server code, started by a signed web request. At most 3 run at once, each for up to 200 seconds, and a new one continues if work is left | A thread that runs all the time |
+| Database and files | Supabase in Mumbai | Postgres container and a local volume |
+| Daily retry of unsent decisions | Vercel cron | Hourly, inside the worker |
+
+The code is the same in both. Only settings differ.
+
 ## What happens to a claim
 
 1. **Receive.** The claim and one job per file are saved in one database transaction, and the caller gets an answer at once.
@@ -166,8 +178,9 @@ The policy wordings and the gold set do not settle these points. Starr should co
 - When a policy started on 29 February, the 24-month waiting period ends on 28 February.
 - The cataract sub-limit (4.3) is "per eye", so it is doubled when the documents say both eyes.
 - The sum insured limit (1.3) is applied before co-pay. Earlier claims in the same policy year are not deducted, because the core system does not provide them.
-- Before 2027, a stay under 24 hours is paid but marked for the officer. Clause 1.1 points to Annexure II, which we were not given.
+- Before 2027, a stay under 24 hours is paid. It is marked for the officer unless the treatment is a common day-care procedure, such as cataract surgery. Clause 1.1 points to Annexure II, which we were not given, so the list is ours.
 - Cosmetic treatment and self-inflicted injury (5.2) are rejected when the diagnosis or its code says so. Treatment outside India is left to the officer.
+- A bill counts as a hospital bill for the stay only when it shows an admission or discharge date, or continues a bill that does. Other bills go to an officer.
 - Clause 7.1 asks for documents within 30 days of discharge. The date of submission is not in the files, so this is not checked.
 - Each bill line is rounded to a rupee before adding, which is how the gold set behaves.
 
