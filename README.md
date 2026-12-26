@@ -2,7 +2,7 @@
 
 Helps claims officers at a health insurer decide claims faster. It reads scanned bills and discharge summaries, calculates the payable amount from the policy rules, checks for fraud and shows the evidence for every value. The officer makes the decision, which is then recorded in the core system.
 
-**Live demo:** link to be added with the first deployment
+**Live demo:** https://starr-claims-copilot-blond.vercel.app
 
 | Test login | Password | Can do |
 |---|---|---|

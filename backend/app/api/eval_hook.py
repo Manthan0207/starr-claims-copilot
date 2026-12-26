@@ -43,15 +43,19 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
         }
         for url in body.files
     ]
+    policy_number = body.policy_number.strip().upper()
     with transaction() as db:
         # This hook has no login, so it cannot open officers' uploads or replace decided claims.
         existing = db.execute(
-            "select id, source, status from claims where claim_ref = %s for update",
+            "select id, source, status, policy_number from claims where claim_ref = %s for update",
             (body.claim_id,),
         ).fetchone()
         if existing and existing["source"] == "upload":
             raise HTTPException(409, "This claim number is already used by an uploaded claim")
         if existing and existing["status"] == "decided":
+            # A claim number alone must not open another member's result.
+            if existing["policy_number"] != policy_number:
+                raise HTTPException(409, "This claim number is already used for another policy")
             return _status_link(request, existing["id"])
         today = db.execute(
             "select count(*) as n from audit_log where action = 'claim_received'"
@@ -63,7 +67,7 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
         claim_id = pipeline.submit_claim(
             db,
             claim_ref=body.claim_id,
-            policy_number=body.policy_number.strip().upper(),
+            policy_number=policy_number,
             source="hook",
             files=files,
             network=body.network,

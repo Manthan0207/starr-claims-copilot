@@ -425,6 +425,9 @@ def test_hook_cannot_replace_a_decided_claim(client, files, db):
         connection.execute("update claims set status = 'decided'")
     assert submit(client, files, bill={"total": "1.00"}) == url
     assert client.get(url).json() == first
+    # Knowing only the claim number must not open the result.
+    body = {"claim_id": "CLM1", "policy_number": "STH2409999", "files": ["https://files.test/a"]}
+    assert client.post("/api/eval/claims", json=body).status_code == 409
 
 
 def test_worker_key_is_not_the_session_secret(client, monkeypatch):

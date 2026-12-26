@@ -12,6 +12,7 @@
 - **Fixed:** a question typed in **Ask** was lost when another tab was opened
 - **Fixed:** a file dropped beside the upload box made the browser leave the form
 - **Fixed:** the previous page image stayed on the screen until the next one was loaded
+- **Fixed:** the test hook returned a decided claim to anyone who knew its number. The policy number must now match too
 - Files that are not a PDF or a photo are refused before the upload
 
 ## Missing documents and streamed answers
