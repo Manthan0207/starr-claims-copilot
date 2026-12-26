@@ -111,9 +111,13 @@ def _copay_shares(
 
 
 def adjudicate(
-    policy: Policy, facts: ClaimFacts, fraud_reasons: tuple[str, ...] = ()
+    policy: Policy,
+    facts: ClaimFacts,
+    fraud_reasons: tuple[str, ...] = (),
+    rules: RuleSet | None = None,
 ) -> Adjudication:
-    rules = ruleset_for(facts.admission_date)
+    """Calculate a claim. Pass `rules` only to compare versions in evaluations."""
+    rules = rules or ruleset_for(facts.admission_date)
     terms = PLAN_TERMS[policy.plan]
     claim_type = claim_type_for(facts, rules)
     is_daycare = claim_type is ClaimType.DAYCARE

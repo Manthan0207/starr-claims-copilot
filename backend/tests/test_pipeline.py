@@ -194,6 +194,8 @@ def test_officer_override_reaches_the_core_once(client, files, core, db):
         connection.execute("update jobs set status = 'queued' where kind = 'push_core'")
     pipeline.run_worker(30)
     assert list(core.sent.values()) == [("CLM1", "partial", 11_000)]
+    changed = {**body, "reason": "Changed my mind"}
+    assert client.post(url, json=changed).status_code == 403
     after = client.get(f"/api/claims/{claim_id}").json()
     assert after["decisions"][0]["core_status"] == "confirmed"
     actions = [entry["action"] for entry in after["audit"]]

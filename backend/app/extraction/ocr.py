@@ -5,7 +5,7 @@ import os
 import threading
 
 import numpy as np
-import pymupdf
+import pypdfium2 as pdfium
 from PIL import Image, ImageOps
 
 from app.extraction.models import PageText, TextLine
@@ -16,6 +16,7 @@ MAX_PAGES = 40
 
 Image.MAX_IMAGE_PIXELS = 60_000_000
 _lock = threading.Lock()
+_pdf_lock = threading.Lock()
 _engine = None
 
 
@@ -38,8 +39,9 @@ def load_pages(content: bytes) -> list[Image.Image]:
     """Turn a PDF or photo into upright RGB page images."""
     try:
         if content[:1024].lstrip().startswith(b"%PDF"):
-            with pymupdf.open(stream=content, filetype="pdf") as document:
-                if document.page_count > MAX_PAGES:
+            # PDFium is not thread-safe, so pages are drawn one at a time.
+            with _pdf_lock, pdfium.PdfDocument(content) as document:
+                if len(document) > MAX_PAGES:
                     raise UnreadableFileError(f"More than {MAX_PAGES} pages")
                 return [_render(page) for page in document]
         image = ImageOps.exif_transpose(Image.open(io.BytesIO(content)))
@@ -52,10 +54,8 @@ def load_pages(content: bytes) -> list[Image.Image]:
         raise UnreadableFileError("File is not a readable PDF or image") from error
 
 
-def _render(page: pymupdf.Page) -> Image.Image:
-    zoom = DETAILED_SIZE / max(page.rect.width, page.rect.height)
-    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
-    return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+def _render(page: pdfium.PdfPage) -> Image.Image:
+    return page.render(scale=DETAILED_SIZE / max(page.get_size())).to_pil().convert("RGB")
 
 
 def to_jpeg(image: Image.Image) -> bytes:

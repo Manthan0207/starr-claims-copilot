@@ -1,0 +1,111 @@
+import { useState, type FormEvent } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, ApiError, uploadFiles } from "../api";
+import { ErrorNote } from "../components/Badges";
+
+const MAX_SIZE = 25 * 1024 * 1024;
+
+export function NewClaim() {
+  const navigate = useNavigate();
+  const [claimRef, setClaimRef] = useState("");
+  const [policy, setPolicy] = useState("");
+  const [network, setNetwork] = useState("unknown");
+  const [files, setFiles] = useState<File[]>([]);
+  const [uploaded, setUploaded] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const addFiles = (list: FileList | null) => {
+    const added = Array.from(list ?? []);
+    const tooLarge = added.find((file) => file.size > MAX_SIZE);
+    setError(tooLarge ? `${tooLarge.name} is larger than 25 MB` : "");
+    setFiles((current) => [...current, ...added.filter((file) => file.size <= MAX_SIZE)].slice(0, 40));
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!files.length) return setError("Add at least one file");
+    setBusy(true);
+    setError("");
+    setUploaded(0);
+    try {
+      const saved = await uploadFiles(files, setUploaded);
+      const { id } = await api<{ id: string }>("/claims", {
+        method: "POST",
+        body: {
+          claim_ref: claimRef.trim(),
+          policy_number: policy.trim(),
+          network: network === "unknown" ? null : network === "yes",
+          files: saved,
+        },
+      });
+      navigate(`/claims/${id}`);
+    } catch (caught) {
+      setError((caught as ApiError).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className="panel narrow" onSubmit={submit}>
+      <h1>New claim</h1>
+      <div className="pair">
+        <label>
+          Claim number
+          <input
+            value={claimRef}
+            onChange={(e) => setClaimRef(e.target.value)}
+            pattern="[A-Za-z0-9_\-]{3,40}"
+            title="3 to 40 letters, numbers, hyphens or underscores"
+            required
+          />
+        </label>
+        <label>
+          Policy number
+          <input value={policy} onChange={(e) => setPolicy(e.target.value)} pattern="[A-Za-z0-9]{5,20}" required />
+        </label>
+      </div>
+      <label>
+        Hospital network
+        <select value={network} onChange={(e) => setNetwork(e.target.value)}>
+          <option value="unknown">Not known yet</option>
+          <option value="yes">Network hospital</option>
+          <option value="no">Non-network hospital</option>
+        </select>
+      </label>
+      <label
+        className="drop"
+        onDragOver={(e) => e.preventDefault()}
+        onDrop={(e) => {
+          e.preventDefault();
+          addFiles(e.dataTransfer.files);
+        }}
+      >
+        <strong>Add bills, discharge summary, prescriptions and ID</strong>
+        <span className="muted">PDF or photos, up to 25 MB each</span>
+        <input type="file" multiple accept="application/pdf,image/*" onChange={(e) => addFiles(e.target.files)} />
+      </label>
+      {files.length > 0 && (
+        <ul className="files">
+          {files.map((file, index) => (
+            <li key={`${file.name}-${index}`}>
+              {file.name}
+              <button
+                type="button"
+                className="link"
+                disabled={busy}
+                onClick={() => setFiles(files.filter((_, other) => other !== index))}
+              >
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ErrorNote message={error} />
+      <button className="primary" disabled={busy}>
+        {busy ? `Uploading ${uploaded} of ${files.length}` : "Submit claim"}
+      </button>
+    </form>
+  );
+}

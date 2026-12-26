@@ -1,0 +1,1285 @@
+{
+  "date": "2026-12-26",
+  "code_version": "838a2a4",
+  "gold_set": {
+    "claims": 20,
+    "decision_accuracy": 1.0,
+    "payable_exact": 1.0,
+    "payable_mean_error_inr": 0,
+    "claim_type_accuracy": 1.0,
+    "field_f1": {
+      "patient_name": 1.0,
+      "admission_date": 1.0,
+      "discharge_date": 1.0,
+      "diagnosis": 1.0,
+      "total_billed": 1.0
+    },
+    "clause_match": 1.0,
+    "fraud": {
+      "planted": 2,
+      "caught": 2,
+      "false_alarms": 0
+    },
+    "latency_ms": {
+      "read_documents_median": 22766,
+      "read_documents_max": 35341,
+      "rules_and_fraud_median": 0.6
+    }
+  },
+  "change_request": {
+    "before": {
+      "claims": 14,
+      "decision_accuracy": 0.786,
+      "payable_exact": 0.286,
+      "payable_mean_error_inr": 3988.07,
+      "claim_type_accuracy": 0.429
+    },
+    "after": {
+      "claims": 14,
+      "decision_accuracy": 1.0,
+      "payable_exact": 1.0,
+      "payable_mean_error_inr": 0,
+      "claim_type_accuracy": 1.0,
+      "field_f1": {
+        "patient_name": 1.0,
+        "admission_date": 1.0,
+        "discharge_date": 1.0,
+        "diagnosis": 1.0,
+        "total_billed": 1.0
+      },
+      "clause_match": null,
+      "fraud": {
+        "planted": 1,
+        "caught": 1,
+        "false_alarms": 0
+      },
+      "latency_ms": {
+        "read_documents_median": 12172,
+        "read_documents_max": 16163,
+        "rules_and_fraud_median": 0.5
+      }
+    },
+    "gold_set_unchanged": true,
+    "claims_that_should_change": 12
+  },
+  "cost_inr_per_claim": {
+    "reading": 0,
+    "note": "OCR runs on our own server"
+  },
+  "cases": [
+    {
+      "claim_id": "CLM001",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 51300,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Geeta Menon",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Dengue fever",
+        "total_billed": 51950
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 51300,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Geeta Menon",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Dengue fever",
+        "total_billed": 51950
+      },
+      "before_payable": 51300,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM002",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 29900,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Dinesh Naidu",
+        "admission_date": "2026-10-02",
+        "discharge_date": "2026-10-04",
+        "diagnosis": "Pneumonia",
+        "total_billed": 32900
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 29900,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Dinesh Naidu",
+        "admission_date": "2026-10-02",
+        "discharge_date": "2026-10-04",
+        "diagnosis": "Pneumonia",
+        "total_billed": 32900
+      },
+      "before_payable": 29900,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM003",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 83767,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Venkat Pillai",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Dengue fever",
+        "total_billed": 139300
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 83767,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Venkat Pillai",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Dengue fever",
+        "total_billed": 139300
+      },
+      "before_payable": 83767,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM004",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 35700,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Lalitha Bhatt",
+        "admission_date": "2026-10-04",
+        "discharge_date": "2026-10-07",
+        "diagnosis": "Typhoid fever",
+        "total_billed": 35950
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 35700,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Lalitha Bhatt",
+        "admission_date": "2026-10-04",
+        "discharge_date": "2026-10-07",
+        "diagnosis": "Typhoid fever",
+        "total_billed": 35950
+      },
+      "before_payable": 35700,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM005",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 33733,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Mohan Joshi",
+        "admission_date": "2026-10-04",
+        "discharge_date": "2026-10-07",
+        "diagnosis": "Pneumonia",
+        "total_billed": 53200
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 33733,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Mohan Joshi",
+        "admission_date": "2026-10-04",
+        "discharge_date": "2026-10-07",
+        "diagnosis": "Pneumonia",
+        "total_billed": 53200
+      },
+      "before_payable": 33733,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM006",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 84400,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Iyer",
+        "admission_date": "2026-11-05",
+        "discharge_date": "2026-11-07",
+        "diagnosis": "Acute appendicitis",
+        "total_billed": 85600
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 84400,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Iyer",
+        "admission_date": "2026-11-05",
+        "discharge_date": "2026-11-07",
+        "diagnosis": "Acute appendicitis",
+        "total_billed": 85600
+      },
+      "before_payable": 84400,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM007",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 83900,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Iyer",
+        "admission_date": "2026-10-14",
+        "discharge_date": "2026-10-20",
+        "diagnosis": "Pneumonia",
+        "total_billed": 84900
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 83900,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Iyer",
+        "admission_date": "2026-10-14",
+        "discharge_date": "2026-10-20",
+        "diagnosis": "Pneumonia",
+        "total_billed": 84900
+      },
+      "before_payable": 83900,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM008",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "query",
+        "payable_amount": 43743,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [
+          "total_mismatch"
+        ],
+        "patient_name": "Arvind Rao",
+        "admission_date": "2026-11-17",
+        "discharge_date": "2026-11-22",
+        "diagnosis": "Dengue fever",
+        "total_billed": 57250
+      },
+      "actual": {
+        "decision": "query",
+        "payable_amount": 43743,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [
+          "total_mismatch"
+        ],
+        "patient_name": "Arvind Rao",
+        "admission_date": "2026-11-17",
+        "discharge_date": "2026-11-22",
+        "diagnosis": "Dengue fever",
+        "total_billed": 57250
+      },
+      "before_payable": 43743,
+      "before_decision": "query"
+    },
+    {
+      "claim_id": "CLM009",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 100080,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Arvind Chauhan",
+        "admission_date": "2026-10-22",
+        "discharge_date": "2026-10-28",
+        "diagnosis": "Fracture of radius",
+        "total_billed": 125700
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 100080,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Arvind Chauhan",
+        "admission_date": "2026-10-22",
+        "discharge_date": "2026-10-28",
+        "diagnosis": "Fracture of radius",
+        "total_billed": 125700
+      },
+      "before_payable": 100080,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM010",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 44145,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Das",
+        "admission_date": "2026-10-14",
+        "discharge_date": "2026-10-18",
+        "diagnosis": "Typhoid fever",
+        "total_billed": 68100
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 44145,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Das",
+        "admission_date": "2026-10-14",
+        "discharge_date": "2026-10-18",
+        "diagnosis": "Typhoid fever",
+        "total_billed": 68100
+      },
+      "before_payable": 44145,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM011",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 114500,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Shobha Kulkarni",
+        "admission_date": "2026-10-25",
+        "discharge_date": "2026-10-28",
+        "diagnosis": "Acute appendicitis",
+        "total_billed": 114750
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 114500,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Shobha Kulkarni",
+        "admission_date": "2026-10-25",
+        "discharge_date": "2026-10-28",
+        "diagnosis": "Acute appendicitis",
+        "total_billed": 114750
+      },
+      "before_payable": 114500,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM012",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Prakash Bhatt",
+        "admission_date": "2026-10-08",
+        "discharge_date": "2026-10-09",
+        "diagnosis": "Cataract",
+        "total_billed": 107800
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Prakash Bhatt",
+        "admission_date": "2026-10-08",
+        "discharge_date": "2026-10-09",
+        "diagnosis": "Cataract",
+        "total_billed": 107800
+      },
+      "before_payable": 40000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM013",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Joshi",
+        "admission_date": "2026-11-15",
+        "discharge_date": "2026-11-16",
+        "diagnosis": "Cataract",
+        "total_billed": 84500
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Joshi",
+        "admission_date": "2026-11-15",
+        "discharge_date": "2026-11-16",
+        "diagnosis": "Cataract",
+        "total_billed": 84500
+      },
+      "before_payable": 24000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM014",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 56080,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Geeta Saxena",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Pneumonia",
+        "total_billed": 70500
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 56080,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Geeta Saxena",
+        "admission_date": "2026-11-21",
+        "discharge_date": "2026-11-27",
+        "diagnosis": "Pneumonia",
+        "total_billed": 70500
+      },
+      "before_payable": 56080,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM015",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 59845,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Kavita Saxena",
+        "admission_date": "2026-11-24",
+        "discharge_date": "2026-11-28",
+        "diagnosis": "Dengue fever",
+        "total_billed": 97000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 59845,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Kavita Saxena",
+        "admission_date": "2026-11-24",
+        "discharge_date": "2026-11-28",
+        "diagnosis": "Dengue fever",
+        "total_billed": 97000
+      },
+      "before_payable": 59845,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM016",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "query",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [
+          "impossible_dates"
+        ],
+        "patient_name": "Anita Bhatt",
+        "admission_date": "2026-10-16",
+        "discharge_date": "2026-10-17",
+        "diagnosis": "Cataract",
+        "total_billed": 139250
+      },
+      "actual": {
+        "decision": "query",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [
+          "impossible_dates"
+        ],
+        "patient_name": "Anita Bhatt",
+        "admission_date": "2026-10-16",
+        "discharge_date": "2026-10-17",
+        "diagnosis": "Cataract",
+        "total_billed": 139250
+      },
+      "before_payable": 40000,
+      "before_decision": "query"
+    },
+    {
+      "claim_id": "CLM017",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 131400,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Prakash Saxena",
+        "admission_date": "2026-10-31",
+        "discharge_date": "2026-11-03",
+        "diagnosis": "Fracture of radius",
+        "total_billed": 133450
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 131400,
+        "claim_type": "inpatient",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Prakash Saxena",
+        "admission_date": "2026-10-31",
+        "discharge_date": "2026-11-03",
+        "diagnosis": "Fracture of radius",
+        "total_billed": 133450
+      },
+      "before_payable": 131400,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "CLM018",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Lalitha Joshi",
+        "admission_date": "2026-11-19",
+        "discharge_date": "2026-11-20",
+        "diagnosis": "Cataract",
+        "total_billed": 110300
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Lalitha Joshi",
+        "admission_date": "2026-11-19",
+        "discharge_date": "2026-11-20",
+        "diagnosis": "Cataract",
+        "total_billed": 110300
+      },
+      "before_payable": 24000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM019",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 33522,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Joshi",
+        "admission_date": "2026-11-15",
+        "discharge_date": "2026-11-17",
+        "diagnosis": "Pneumonia",
+        "total_billed": 45150
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 33522,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Anita Joshi",
+        "admission_date": "2026-11-15",
+        "discharge_date": "2026-11-17",
+        "diagnosis": "Pneumonia",
+        "total_billed": 45150
+      },
+      "before_payable": 33522,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "CLM020",
+      "group": "gold",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 35000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Das",
+        "admission_date": "2026-11-02",
+        "discharge_date": "2026-11-03",
+        "diagnosis": "Cataract",
+        "total_billed": 97000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 35000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.3",
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Naveen Das",
+        "admission_date": "2026-11-02",
+        "discharge_date": "2026-11-03",
+        "diagnosis": "Cataract",
+        "total_billed": 97000
+      },
+      "before_payable": 35000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "DC01",
+      "group": "day-care",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 20000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-05",
+        "discharge_date": "2027-01-05",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20000
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 20000,
+        "claim_type": "daycare",
+        "clauses": [],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-05",
+        "discharge_date": "2027-01-05",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20000
+      },
+      "before_payable": 16000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "DC02",
+      "group": "day-care",
+      "passed": true,
+      "expected": {
+        "decision": "approve",
+        "payable_amount": 60000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-11",
+        "discharge_date": "2027-01-12",
+        "diagnosis": "Breast cancer",
+        "total_billed": 60500
+      },
+      "actual": {
+        "decision": "approve",
+        "payable_amount": 60000,
+        "claim_type": "daycare",
+        "clauses": [
+          "5.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-11",
+        "discharge_date": "2027-01-12",
+        "diagnosis": "Breast cancer",
+        "total_billed": 60500
+      },
+      "before_payable": 53000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "DC03",
+      "group": "day-care",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-03",
+        "discharge_date": "2027-02-03",
+        "diagnosis": "Cataract",
+        "total_billed": 69400
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 24000,
+        "claim_type": "daycare",
+        "clauses": [
+          "4.3",
+          "5.1",
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-03",
+        "discharge_date": "2027-02-03",
+        "diagnosis": "Cataract",
+        "total_billed": 69400
+      },
+      "before_payable": 24000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "DC04",
+      "group": "day-care",
+      "passed": true,
+      "expected": {
+        "decision": "reject",
+        "payable_amount": 0,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-20",
+        "discharge_date": "2027-01-20",
+        "diagnosis": "Kidney stones",
+        "total_billed": 50000
+      },
+      "actual": {
+        "decision": "reject",
+        "payable_amount": 0,
+        "claim_type": "daycare",
+        "clauses": [
+          "3.2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-20",
+        "discharge_date": "2027-01-20",
+        "diagnosis": "Kidney stones",
+        "total_billed": 50000
+      },
+      "before_payable": 0,
+      "before_decision": "reject"
+    },
+    {
+      "claim_id": "DC05",
+      "group": "cut-off",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 16000,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2026-12-31",
+        "discharge_date": "2026-12-31",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 16000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2026-12-31",
+        "discharge_date": "2026-12-31",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20000
+      },
+      "before_payable": 16000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "NN01",
+      "group": "non-network",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 35000,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-08",
+        "discharge_date": "2027-01-11",
+        "diagnosis": "Dengue fever",
+        "total_billed": 50000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 35000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "6.1",
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-08",
+        "discharge_date": "2027-01-11",
+        "diagnosis": "Dengue fever",
+        "total_billed": 50000
+      },
+      "before_payable": 40000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "NN02",
+      "group": "non-network",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 30000,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-08",
+        "discharge_date": "2027-01-10",
+        "diagnosis": "Dengue fever",
+        "total_billed": 40000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 30000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "6.1",
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-08",
+        "discharge_date": "2027-01-10",
+        "diagnosis": "Dengue fever",
+        "total_billed": 40000
+      },
+      "before_payable": 36000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "NN03",
+      "group": "non-network",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 25500,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-03-01",
+        "discharge_date": "2027-03-04",
+        "diagnosis": "Dengue fever",
+        "total_billed": 51000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 25500,
+        "claim_type": "inpatient",
+        "clauses": [
+          "4.1",
+          "4.2",
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-03-01",
+        "discharge_date": "2027-03-04",
+        "diagnosis": "Dengue fever",
+        "total_billed": 51000
+      },
+      "before_payable": 30000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "NN04",
+      "group": "cut-off",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2026-12-31",
+        "discharge_date": "2027-01-03",
+        "diagnosis": "Dengue fever",
+        "total_billed": 50000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 40000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "6.1"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2026-12-31",
+        "discharge_date": "2027-01-03",
+        "diagnosis": "Dengue fever",
+        "total_billed": 50000
+      },
+      "before_payable": 40000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "NN05",
+      "group": "non-network",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "inpatient",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-01",
+        "discharge_date": "2027-01-03",
+        "diagnosis": "Dengue fever",
+        "total_billed": 40000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "inpatient",
+        "clauses": [
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-01",
+        "discharge_date": "2027-01-03",
+        "diagnosis": "Dengue fever",
+        "total_billed": 40000
+      },
+      "before_payable": 40000,
+      "before_decision": "approve"
+    },
+    {
+      "claim_id": "BO01",
+      "group": "both",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 14000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-15",
+        "discharge_date": "2027-01-15",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20600
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 14000,
+        "claim_type": "daycare",
+        "clauses": [
+          "5.1",
+          "6.1",
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-15",
+        "discharge_date": "2027-01-15",
+        "diagnosis": "Chronic kidney disease",
+        "total_billed": 20600
+      },
+      "before_payable": 13000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "BO02",
+      "group": "both",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-10",
+        "discharge_date": "2027-02-10",
+        "diagnosis": "Chronic tonsillitis",
+        "total_billed": 40000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "daycare",
+        "clauses": [
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-10",
+        "discharge_date": "2027-02-10",
+        "diagnosis": "Chronic tonsillitis",
+        "total_billed": 40000
+      },
+      "before_payable": 26667,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "BO03",
+      "group": "both",
+      "passed": true,
+      "expected": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "daycare",
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-20",
+        "discharge_date": "2027-02-21",
+        "diagnosis": "Cataract",
+        "total_billed": 81000
+      },
+      "actual": {
+        "decision": "partial",
+        "payable_amount": 34000,
+        "claim_type": "daycare",
+        "clauses": [
+          "4.3",
+          "CR-2"
+        ],
+        "fraud_flags": [],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-02-20",
+        "discharge_date": "2027-02-21",
+        "diagnosis": "Cataract",
+        "total_billed": 81000
+      },
+      "before_payable": 40000,
+      "before_decision": "partial"
+    },
+    {
+      "claim_id": "BO04",
+      "group": "both",
+      "passed": true,
+      "expected": {
+        "decision": "query",
+        "payable_amount": 51000,
+        "claim_type": "daycare",
+        "fraud_flags": [
+          "total_mismatch"
+        ],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-25",
+        "discharge_date": "2027-01-25",
+        "diagnosis": "Breast cancer",
+        "total_billed": 60000
+      },
+      "actual": {
+        "decision": "query",
+        "payable_amount": 51000,
+        "claim_type": "daycare",
+        "clauses": [
+          "CR-2"
+        ],
+        "fraud_flags": [
+          "total_mismatch"
+        ],
+        "patient_name": "Meera Nair",
+        "admission_date": "2027-01-25",
+        "discharge_date": "2027-01-25",
+        "diagnosis": "Breast cancer",
+        "total_billed": 60000
+      },
+      "before_payable": 60000,
+      "before_decision": "query"
+    }
+  ]
+}

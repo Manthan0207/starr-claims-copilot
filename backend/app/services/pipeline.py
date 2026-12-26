@@ -28,7 +28,7 @@ from app.llm.gemini import Image, ModelUnavailableError, is_enabled
 from app.llm.second_look import merge, read_with_model
 from app.rules.engine import adjudicate
 from app.rules.models import Decision, Policy
-from app.rules.rulesets import ruleset_for
+from app.rules.rulesets import RuleSet, ruleset_for
 from app.services import audit, jobs
 from app.services.core_link import cached_policy, push_decision, refresh_policy
 from app.services.fetch import download
@@ -263,6 +263,7 @@ def evaluate(
     network: bool | None,
     signals: list[Signal],
     unreadable: list[str],
+    rules: RuleSet | None = None,
 ) -> dict[str, Any]:
     """Run the rules and return a JSON-ready result."""
     if policy is None:
@@ -273,7 +274,7 @@ def evaluate(
         return _manual_result(f"Could not find: {shown}. Please check the documents", assembled)
     reasons = [signal.reason for signal in signals]
     reasons += [f"File {name} could not be read (clause 7.2)" for name in unreadable]
-    result = plain(asdict(adjudicate(policy, to_facts(assembled, network), tuple(reasons))))
+    result = plain(asdict(adjudicate(policy, to_facts(assembled, network), tuple(reasons), rules)))
     other_gaps = [name for name in assembled.missing if name not in blocking]
     if other_gaps:
         shown = ", ".join(name.replace("_", " ") for name in other_gaps)

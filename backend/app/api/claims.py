@@ -231,6 +231,8 @@ def decide(claim_id: UUID, body: OfficerDecision, user: CurrentUser) -> dict[str
         claim = _claim_or_404(db, claim_id, lock=True)
         if claim["status"] not in ("ready", "decided"):
             raise HTTPException(409, "This claim is not ready for a decision")
+        if claim["status"] == "decided" and user.role != "lead":
+            raise HTTPException(403, "Only a team lead can change a saved decision")
         current = db.execute(
             "select id, result from adjudications where claim_id = %s and is_current", (claim_id,)
         ).fetchone()

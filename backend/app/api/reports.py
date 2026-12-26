@@ -1,17 +1,17 @@
 """Metrics, audit trail and evaluation results."""
 
 import json
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter
 
 from app.api.security import CurrentUser
-from app.config import ROOT
 from app.db import transaction
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
-EVAL_REPORT = ROOT / "evals" / "results" / "latest.json"
+EVAL_REPORT = Path(__file__).resolve().parents[2] / "evals" / "results" / "latest.json"
 # USD per million tokens for the default model, and an approximate exchange rate.
 INPUT_PRICE, OUTPUT_PRICE, INR_PER_USD = 0.30, 2.50, 90
 
