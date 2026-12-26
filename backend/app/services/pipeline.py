@@ -42,6 +42,7 @@ GATHER_JOBS = ("read_document", "fetch_policy")
 # The model was needed but did not answer, so this reading is used once and not saved for reuse.
 UNCONFIRMED = "ocr-unconfirmed"
 MAX_CLAIM_PAGES = 120
+MAX_RETRY_WAIT = 20
 
 
 def submit_claim(
@@ -522,6 +523,21 @@ def run_worker(seconds: float) -> int:
     count = 0
     while time.monotonic() < deadline and jobs.run_next(HANDLERS, after_job):
         count += 1
+    return count
+
+
+def run_worker_with_retries(seconds: float) -> int:
+    """Like run_worker, but stay for jobs that will be retried within a few seconds.
+
+    On serverless hosting nothing else would start them.
+    """
+    deadline = time.monotonic() + seconds
+    count = run_worker(seconds)
+    while (wait := jobs.seconds_to_next()) is not None and wait <= MAX_RETRY_WAIT:
+        if time.monotonic() + wait >= deadline:
+            break
+        time.sleep(wait + 0.1)
+        count += run_worker(deadline - time.monotonic())
     return count
 
 

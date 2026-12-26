@@ -11,6 +11,8 @@ const VIEWS = [
   ["all", "All"],
 ] as const;
 
+const PAGE_LIMIT = 300;
+
 function Progress({ claim }: { claim: ClaimRow }) {
   if (claim.status === "failed") return <span className="badge reject">Failed</span>;
   if (claim.status === "queued" || claim.status === "processing") {
@@ -32,10 +34,11 @@ function waitingFor(claim: ClaimRow): string {
 export function Queue() {
   const [view, setView] = useState<string>("open");
   const [search, setSearch] = useState("");
+  const [order, setOrder] = useState("newest");
   const [onlyFlagged, setOnlyFlagged] = useState(false);
   const query = useDeferredValue(search.trim());
   const { data, error, reload } = useData<ClaimRow[]>(
-    `/claims?status=${view}&search=${encodeURIComponent(query)}`,
+    `/claims?status=${view}&search=${encodeURIComponent(query)}&order=${order}`,
     6000,
   );
   const rows = data?.filter((claim) => !onlyFlagged || claim.fraud_flags.length > 0);
@@ -67,6 +70,10 @@ export function Queue() {
           <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />
           Fraud signals only
         </label>
+        <select aria-label="Sort claims" value={order} onChange={(e) => setOrder(e.target.value)}>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
       </div>
       <ErrorNote message={error} onRetry={reload} />
       <div className="table-wrap">
@@ -114,6 +121,9 @@ export function Queue() {
             ))}
           </tbody>
         </table>
+        {data?.length === PAGE_LIMIT && (
+          <p className="empty">Only {PAGE_LIMIT} claims are shown. Search or change the order to see others.</p>
+        )}
         {rows?.length === 0 && <p className="empty">No claims match this view.</p>}
         {!data && !error && <p className="empty">Loading claims</p>}
       </div>

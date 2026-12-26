@@ -9,6 +9,8 @@ from app.extraction.ocr import load_pages
 from app.llm import second_look
 from app.llm.gemini import Image as ModelImage
 from app.llm.gemini import ModelUnavailableError
+from app.services.fetch import check_public_url
+from app.services.jobs import PermanentError
 
 
 def saved(image, kind, **options):
@@ -43,3 +45,11 @@ def test_broken_model_answer_falls_back_to_ocr(monkeypatch, answer):
     monkeypatch.setattr(second_look, "ask", lambda *a, **k: answer)
     with pytest.raises(ModelUnavailableError):
         second_look.read_with_model(ModelImage(b""), None)
+
+
+@pytest.mark.parametrize(
+    "host", ["127.0.0.1", "10.0.0.5", "169.254.169.254", "[::1]", "[64:ff9b::a9fe:a9fe]"]
+)
+def test_private_addresses_are_refused(host):
+    with pytest.raises(PermanentError, match="private"):
+        check_public_url(f"http://{host}/file.pdf")

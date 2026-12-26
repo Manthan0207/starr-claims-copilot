@@ -163,6 +163,16 @@ def has_due_jobs(db: Connection, claim_id: UUID | str | None = None) -> bool:
     return bool(row and row["due"])
 
 
+def seconds_to_next() -> float | None:
+    """Tell how long until the next waiting job may start, or None when nothing waits."""
+    with transaction() as db:
+        row = db.execute(
+            "select extract(epoch from min(run_after) - now())::float as wait"
+            " from jobs where status = 'queued'"
+        ).fetchone()
+    return None if row["wait"] is None else max(row["wait"], 0.0)
+
+
 def wake_workers(count: int = 1) -> None:
     """Start processing now, in this process or through the worker URL."""
     settings = get_settings()

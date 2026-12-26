@@ -147,6 +147,7 @@ The policy wordings and the gold set do not settle these points. Starr should co
 - `approve` is returned when only small non-payable items were removed and at least 95% of the bill is payable. The gold set approves at 98.5% and calls 90.9% partial.
 - A claim with both a fraud flag and a waiting period is returned as `query` with payable 0, so that it is investigated first.
 - When the discharge date is impossible, it is estimated from the billed room days. The printed date is kept and flagged.
+- When a policy started on 29 February, the 24-month waiting period ends on 28 February.
 - The cataract sub-limit (4.3) is "per eye", so it is doubled when the documents say both eyes.
 - The sum insured limit (1.3) is applied before co-pay. Earlier claims in the same policy year are not deducted, because the core system does not provide them.
 - Before 2027, a stay under 24 hours is paid but marked for the officer. Clause 1.1 points to Annexure II, which we were not given.

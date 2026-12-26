@@ -29,14 +29,14 @@ def work() -> dict[str, int]:
     # The workers already running also take new jobs, so extra ones would only use memory.
     if jobs.running_count() >= MAX_WORKERS:
         return {"jobs": 0}
-    return {"jobs": pipeline.run_worker(WORKER_SECONDS)}
+    return {"jobs": pipeline.run_worker_with_retries(WORKER_SECONDS)}
 
 
 @router.get("/internal/daily", dependencies=[Depends(worker_only)])
 def daily() -> dict[str, int]:
     """Retry decisions that never reached the core, and keep the database awake."""
     requeued = requeue_unsent()
-    return {"requeued": requeued, "jobs": pipeline.run_worker(WORKER_SECONDS)}
+    return {"requeued": requeued, "jobs": pipeline.run_worker_with_retries(WORKER_SECONDS)}
 
 
 def _local_storage(action: str, path: str, expires: int, signature: str) -> LocalStorage:

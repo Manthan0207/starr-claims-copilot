@@ -389,3 +389,27 @@ def test_password_guessing_is_stopped(client):
     guess = {"email": "officer@test", "password": "wrong"}
     codes = [client.post("/api/auth/login", json=guess).status_code for _ in range(11)]
     assert codes == [401] * 10 + [429]
+
+
+def test_queue_can_show_the_oldest_claims_first(client, files):
+    log_in(client)
+    for claim in ("CLM1", "CLM2"):
+        submit(client, files, claim)
+    newest = [row["claim_ref"] for row in client.get("/api/claims").json()]
+    oldest = [row["claim_ref"] for row in client.get("/api/claims?order=oldest").json()]
+    assert newest == ["CLM2", "CLM1"] and oldest == ["CLM1", "CLM2"]
+
+
+def test_hosted_worker_stays_for_a_quick_retry(client, files, monkeypatch):
+    calls = []
+
+    def fails_once(url):
+        calls.append(url)
+        if len(calls) == 1:
+            raise ConnectionError("temporary")
+        return url.encode()
+
+    monkeypatch.setattr(pipeline, "download", fails_once)
+    url = submit(client, files)
+    pipeline.run_worker_with_retries(30)
+    assert client.get(url).json()["status"] == "ready"
