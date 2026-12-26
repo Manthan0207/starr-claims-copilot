@@ -6,7 +6,7 @@ import pytest
 from PIL import Image
 
 from app.config import Settings
-from app.extraction.ocr import load_pages
+from app.extraction.ocr import UnreadableFileError, load_pages
 from app.llm import second_look
 from app.llm.gemini import Image as ModelImage
 from app.llm.gemini import ModelUnavailableError
@@ -28,6 +28,17 @@ def test_extra_pictures_inside_a_phone_photo_are_ignored():
     photo = Image.new("RGB", (64, 64), "white")
     content = saved(photo, "MPO", save_all=True, append_images=[photo])
     assert len(load_pages(content)) == 1
+
+
+@pytest.mark.parametrize("size", [(100, 5000), (5000, 100)])
+def test_very_narrow_pages_are_widened(size):
+    (page,) = load_pages(saved(Image.new("RGB", size, "white"), "PNG"))
+    assert max(page.size) <= 5.1 * min(page.size)
+
+
+def test_huge_pictures_are_refused():
+    with pytest.raises(UnreadableFileError):
+        load_pages(saved(Image.new("1", (10_900, 10_900)), "PNG"))
 
 
 def test_every_page_of_a_tiff_is_read():
@@ -70,3 +81,11 @@ def test_storage_address_accepts_the_data_api_form(ending):
         supabase_url=f"https://project.supabase.co{ending}",
     )
     assert settings.supabase_url == "https://project.supabase.co"
+
+
+def test_vercel_needs_an_address_for_its_workers():
+    values = {"database_url": "postgresql://localhost/none", "app_secret": "x" * 32, "vercel": "1"}
+    with pytest.raises(ValueError, match="system environment variables"):
+        Settings(**values, public_url="", vercel_project_production_url="")
+    settings = Settings(**values, public_url="", vercel_project_production_url="demo.test")
+    assert (settings.worker_mode, settings.base_url) == ("http", "https://demo.test")

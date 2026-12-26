@@ -17,7 +17,10 @@ DETAILED_SIZE = 1800
 MAX_PAGES = 40
 PHOTO_FORMATS = ("JPEG", "PNG", "WEBP", "HEIF", "AVIF", "TIFF", "BMP", "GIF")
 
-Image.MAX_IMAGE_PIXELS = 60_000_000
+# Pillow refuses images above twice this size.
+Image.MAX_IMAGE_PIXELS = 30_000_000
+# The OCR engine enlarges narrow pages, which could use up all memory.
+MAX_SHAPE = 5
 # iPhones save photos as HEIC.
 register_heif_opener()
 _lock = threading.Lock()
@@ -50,9 +53,11 @@ def load_pages(content: bytes) -> list[Image.Image]:
                     raise UnreadableFileError(f"More than {MAX_PAGES} pages")
                 return [_render(page) for page in document]
         with Image.open(io.BytesIO(content), formats=PHOTO_FORMATS) as file:
-            # Phones store previews and depth maps as extra pictures. Only TIFF has real pages.
-            count = MAX_PAGES if file.format == "TIFF" else 1
-            return [_photo(frame.copy()) for frame in islice(ImageSequence.Iterator(file), count)]
+            if file.format != "TIFF":
+                # Phones store previews and depth maps as extra pictures. Only the first counts.
+                return [_photo(file)]
+            frames = islice(ImageSequence.Iterator(file), MAX_PAGES)
+            return [_photo(frame.copy()) for frame in frames]
     except UnreadableFileError:
         raise
     except Exception as error:
@@ -60,18 +65,30 @@ def load_pages(content: bytes) -> list[Image.Image]:
 
 
 def _photo(image: Image.Image) -> Image.Image:
-    image = ImageOps.exif_transpose(image)
+    ImageOps.exif_transpose(image, in_place=True)
     if image.has_transparency_data:
         # Transparent areas would turn black, so they are placed on white paper.
         image = image.convert("RGBA")
+        image.thumbnail((DETAILED_SIZE, DETAILED_SIZE))
         image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
     image = image.convert("RGB")
     image.thumbnail((DETAILED_SIZE, DETAILED_SIZE))
-    return image
+    return _widen(image)
 
 
 def _render(page: pdfium.PdfPage) -> Image.Image:
-    return page.render(scale=DETAILED_SIZE / max(page.get_size())).to_pil().convert("RGB")
+    scale = DETAILED_SIZE / max(page.get_size())
+    return _widen(page.render(scale=scale).to_pil().convert("RGB"))
+
+
+def _widen(image: Image.Image) -> Image.Image:
+    """Put a very narrow page on wider white paper."""
+    least = max(image.size) // MAX_SHAPE
+    if min(image.size) >= least:
+        return image
+    paper = Image.new("RGB", (max(image.width, least), max(image.height, least)), "white")
+    paper.paste(image, (0, 0))
+    return paper
 
 
 def to_jpeg(image: Image.Image) -> bytes:

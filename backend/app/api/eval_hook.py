@@ -44,12 +44,15 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
         for url in body.files
     ]
     with transaction() as db:
-        # This hook has no login, so it never replaces a claim that an officer has decided.
-        decided = db.execute(
-            "select id from claims where claim_ref = %s and status = 'decided'", (body.claim_id,)
+        # This hook has no login, so it cannot open officers' uploads or replace decided claims.
+        existing = db.execute(
+            "select id, source, status from claims where claim_ref = %s for update",
+            (body.claim_id,),
         ).fetchone()
-        if decided:
-            return _status_link(request, decided["id"])
+        if existing and existing["source"] == "upload":
+            raise HTTPException(409, "This claim number is already used by an uploaded claim")
+        if existing and existing["status"] == "decided":
+            return _status_link(request, existing["id"])
         today = db.execute(
             "select count(*) as n from audit_log where action = 'claim_received'"
             " and actor = %s and created_at > now() - interval '1 day'",

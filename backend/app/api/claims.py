@@ -1,6 +1,7 @@
 """Officer workbench endpoints."""
 
 import json
+import logging
 import re
 from datetime import date
 from typing import Annotated, Any, Literal
@@ -19,8 +20,9 @@ from app.rules.rulesets import uses_network
 from app.services import audit, hospitals, jobs, pipeline
 from app.services.core_link import cached_policy
 from app.services.serialise import policy_to_json
-from app.services.storage import get_storage
+from app.services.storage import StorageError, get_storage
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/claims", tags=["claims"])
 
 UPLOAD_FOLDER = "uploads"
@@ -124,11 +126,6 @@ def prepare_uploads(body: UploadRequest, user: CurrentUser) -> list[dict[str, st
 @router.post("", status_code=202)
 def create_claim(body: NewClaim, user: CurrentUser) -> dict[str, str]:
     with transaction() as db:
-        exists = db.execute(
-            "select 1 from claims where claim_ref = %s", (body.claim_ref,)
-        ).fetchone()
-        if exists:
-            raise HTTPException(409, "A claim with this number already exists")
         claim_id = pipeline.submit_claim(
             db,
             claim_ref=body.claim_ref,
@@ -137,6 +134,7 @@ def create_claim(body: NewClaim, user: CurrentUser) -> dict[str, str]:
             files=[file.model_dump() for file in body.files],
             network=body.network,
             actor=user.email,
+            replace=False,
         )
     jobs.wake_workers(2)
     return {"id": str(claim_id)}
@@ -152,6 +150,21 @@ def _claim_or_404(db: Connection, claim_id: UUID, *, lock: bool = False) -> dict
 
 @router.get("/{claim_id}")
 def get_claim(claim_id: UUID, user: CurrentUser) -> dict[str, Any]:
+    detail = _load_detail(claim_id)
+    paths = [page["image_path"] for page in detail["pages"]]
+    try:
+        urls = get_storage().view_urls(paths)
+    except StorageError:
+        # The amounts and evidence are still useful without the page images.
+        logger.exception("Page images are not available")
+        urls = {}
+    for page, path in zip(detail["pages"], paths, strict=True):
+        page["image_url"] = urls.get(path)
+        del page["image_path"]
+    return detail
+
+
+def _load_detail(claim_id: UUID) -> dict[str, Any]:
     with transaction() as db:
         claim = _claim_or_404(db, claim_id)
         pages = db.execute(
@@ -188,9 +201,6 @@ def get_claim(claim_id: UUID, user: CurrentUser) -> dict[str, Any]:
         due = jobs.has_due_jobs(db, claim_id)
     if due:
         jobs.wake_workers()
-    urls = get_storage().view_urls([page["image_path"] for page in pages])
-    for page in pages:
-        page["image_url"] = urls.get(page.pop("image_path"))
     policy = cached_policy(claim["policy_number"])
     clauses = {}
     admitted = ((claim["record"] or {}).get("fields", {}).get("admission_date") or {}).get("value")
@@ -343,7 +353,7 @@ def retry(claim_id: UUID, user: CurrentUser) -> dict[str, str]:
 
 @router.post("/{claim_id}/chat")
 def chat(claim_id: UUID, body: Question, user: CurrentUser) -> dict[str, Any]:
-    detail = get_claim(claim_id, user)
+    detail = _load_detail(claim_id)
     if not detail["adjudication"]:
         raise HTTPException(409, "This claim is still being processed")
     with transaction() as db:

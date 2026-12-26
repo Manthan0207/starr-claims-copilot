@@ -1,5 +1,6 @@
 """Worker, scheduler and local file endpoints."""
 
+import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -15,6 +16,8 @@ router = APIRouter(prefix="/api", tags=["internal"])
 
 WORKER_SECONDS = 200
 MAX_WORKERS = 3
+# One server has memory for two pages at a time, also when many calls arrive together.
+_places = threading.BoundedSemaphore(2)
 
 
 @router.get("/health")
@@ -27,9 +30,20 @@ def health() -> dict[str, Any]:
 @router.post("/internal/work", dependencies=[Depends(worker_only)])
 def work() -> dict[str, int]:
     # The workers already running also take new jobs, so extra ones would only use memory.
-    if jobs.running_count() >= MAX_WORKERS:
+    if not _places.acquire(blocking=False):
         return {"jobs": 0}
-    return {"jobs": pipeline.run_worker_with_retries(WORKER_SECONDS)}
+    try:
+        if jobs.running_count() >= MAX_WORKERS:
+            return {"jobs": 0}
+        count = pipeline.run_worker_with_retries(WORKER_SECONDS)
+    finally:
+        _places.release()
+    with transaction() as db:
+        has_more = jobs.has_due_jobs(db)
+    if has_more:
+        # The time of this call is used up, so a new one continues.
+        jobs.wake_workers()
+    return {"jobs": count}
 
 
 @router.get("/internal/daily", dependencies=[Depends(worker_only)])

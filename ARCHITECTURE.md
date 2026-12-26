@@ -160,8 +160,8 @@ The policy wordings and the gold set do not settle these points. Starr should co
 - Passwords are hashed and sessions are signed. Ten wrong passwords block that login for 15 minutes from the same address.
 - Only a lead can change a saved decision, except for a claim sent for investigation, which any officer can close.
 - The test hook has no login, because its format is fixed. It is off unless `ENABLE_EVAL_HOOK=true`, and it accepts a limited number of claims a day.
-- The hook cannot replace a claim that an officer has decided.
-- File links sent to the hook cannot reach private addresses. File size and download time are limited.
+- The hook cannot open or replace a claim that an officer uploaded, or replace one that is decided.
+- File links sent to the hook cannot reach private addresses. File size, picture size, claim size and download time are limited.
 - Workers use a key derived from the main secret, so the secret that signs sessions is never sent.
 - The website sends a content security policy, cannot be shown inside another site, and API answers are never cached.
 - File storage is private. The browser gets short-lived links.

@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     cron_secret: SecretStr = SecretStr("")
     enable_eval_hook: bool = False
     # Protects the free hosting limits, because the hook has no login.
-    eval_hook_daily_limit: int = 400
+    eval_hook_daily_limit: int = 200
     # "thread" runs jobs in this process. "http" calls the worker URL, for serverless hosting.
     worker_mode: str = "thread"
     worker_threads: int = 2
@@ -47,6 +47,15 @@ class Settings(BaseSettings):
     def keep_project_address(cls, value: str) -> str:
         """Supabase also shows this address with an API path at the end."""
         return value.strip().rstrip("/").removesuffix("/rest/v1")
+
+    @model_validator(mode="after")
+    def check_worker_address(self) -> "Settings":
+        """Fail at the start instead of leaving claims waiting for a worker."""
+        if self.vercel:
+            self.worker_mode = "http"
+        if self.worker_mode == "http" and not self.base_url:
+            raise ValueError("Turn on Vercel's system environment variables or set PUBLIC_URL")
+        return self
 
     @property
     def base_url(self) -> str:

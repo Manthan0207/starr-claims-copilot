@@ -1,6 +1,7 @@
 """Moves a claim from files to a recommended decision."""
 
 import hashlib
+import math
 import time
 from dataclasses import asdict
 from datetime import date
@@ -33,7 +34,7 @@ from app.rules.rulesets import RuleSet, ruleset_for
 from app.services import audit, hospitals, jobs
 from app.services.core_link import cached_policy, push_decision, refresh_policy
 from app.services.fetch import download
-from app.services.jobs import PermanentError, RetryLaterError
+from app.services.jobs import PausedError, PermanentError, RetryLaterError
 from app.services.serialise import page_from_json, page_to_json, plain, policy_from_json
 from app.services.storage import get_storage
 
@@ -42,7 +43,12 @@ GATHER_JOBS = ("read_document", "fetch_policy")
 # The model was needed but did not answer, so this reading is used once and not saved for reuse.
 UNCONFIRMED = "ocr-unconfirmed"
 MAX_CLAIM_PAGES = 120
+MAX_CLAIM_BYTES = 100 * 1024 * 1024
 MAX_RETRY_WAIT = 20
+
+
+class ClaimExistsError(Exception):
+    """The claim number is in use and that claim must not be replaced."""
 
 
 def submit_claim(
@@ -54,8 +60,9 @@ def submit_claim(
     files: list[dict[str, str]],
     network: bool | None,
     actor: str = audit.SYSTEM,
+    replace: bool = True,
 ) -> UUID:
-    """Queue a claim. Sending the same claim again processes it from the start."""
+    """Queue a claim. Sending it again processes it from the start, unless it is decided."""
     claim = db.execute(
         """
         insert into claims (claim_ref, policy_number, source, network, network_source)
@@ -63,6 +70,7 @@ def submit_claim(
         on conflict (claim_ref) do update set policy_number = excluded.policy_number,
             network = excluded.network, network_source = excluded.network_source,
             status = 'queued', error = null, started_at = null, ready_at = null, decided_at = null
+        where %s and claims.status <> 'decided'
         returning id
         """,
         (
@@ -71,8 +79,11 @@ def submit_claim(
             source,
             network,
             None if network is None else source,
+            replace,
         ),
     ).fetchone()
+    if claim is None:
+        raise ClaimExistsError(claim_ref)
     claim_id = claim["id"]
     jobs.cancel_open(db, claim_id)
     db.execute("delete from bill_keys where claim_id = %s", (claim_id,))
@@ -105,23 +116,25 @@ def read_document(job: dict[str, Any]) -> None:
         }
     if document is None:
         return
-    content = _document_bytes(document)
+    saved = document["storage_path"]
+    content = get_storage().load(saved) if saved else download(document["source_url"])
     digest = hashlib.sha256(content).hexdigest()
     try:
         images = ocr.load_pages(content)
     except ocr.UnreadableFileError as error:
         raise PermanentError(str(error)) from error
-    with transaction() as db:
-        read = db.execute(
-            "select count(*) as n from pages where claim_id = %s and document_id <> %s",
-            (claim_id, document_id),
-        ).fetchone()
-    if read["n"] + len(images) > MAX_CLAIM_PAGES:
-        raise PermanentError(f"The claim has more than {MAX_CLAIM_PAGES} pages")
+    _check_claim_size(claim_id, document_id, len(images), len(content))
+    if not saved:
+        _save_original(document, content)
+    has_read = False
     for number, image in enumerate(images, start=1):
-        if number not in done:
-            _read_page(document, digest, number, image)
-            jobs.extend_lock(job)
+        if number in done:
+            continue
+        if has_read and time.monotonic() > job.get("stop_at", math.inf):
+            raise PausedError("Continues in the next worker")
+        _read_page(document, digest, number, image)
+        jobs.extend_lock(job)
+        has_read = True
     with transaction() as db:
         db.execute(
             "update documents set status = 'ready', sha256 = %s where id = %s",
@@ -129,16 +142,28 @@ def read_document(job: dict[str, Any]) -> None:
         )
 
 
-def _document_bytes(document: dict[str, Any]) -> bytes:
-    storage = get_storage()
-    if document["storage_path"]:
-        return storage.load(document["storage_path"])
-    content = download(document["source_url"])
+def _check_claim_size(claim_id: UUID, document_id: str, pages: int, size: int) -> None:
+    """Stop one claim from using up the storage or the reading time."""
+    with transaction() as db:
+        others = db.execute(
+            "select (select count(*) from pages where claim_id = %(claim)s"
+            "   and document_id <> %(document)s) as pages,"
+            " (select coalesce(sum(size_bytes), 0) from documents where claim_id = %(claim)s"
+            "   and id <> %(document)s) as size",
+            {"claim": claim_id, "document": document_id},
+        ).fetchone()
+        db.execute("update documents set size_bytes = %s where id = %s", (size, document_id))
+    if others["pages"] + pages > MAX_CLAIM_PAGES:
+        raise PermanentError(f"The claim has more than {MAX_CLAIM_PAGES} pages")
+    if others["size"] + size > MAX_CLAIM_BYTES:
+        raise PermanentError("The files of this claim are larger than 100 MB together")
+
+
+def _save_original(document: dict[str, Any], content: bytes) -> None:
     path = f"{document['claim_id']}/{document['id']}/original"
-    storage.save(path, content, "application/octet-stream")
+    get_storage().save(path, content, "application/octet-stream")
     with transaction() as db:
         db.execute("update documents set storage_path = %s where id = %s", (path, document["id"]))
-    return content
 
 
 def _read_page(document: dict[str, Any], digest: str, number: int, image) -> None:
@@ -521,7 +546,7 @@ def run_worker(seconds: float) -> int:
     """Run due jobs until none are left or the time is used. Returns the job count."""
     deadline = time.monotonic() + seconds
     count = 0
-    while time.monotonic() < deadline and jobs.run_next(HANDLERS, after_job):
+    while time.monotonic() < deadline and jobs.run_next(HANDLERS, after_job, deadline):
         count += 1
     return count
 

@@ -101,6 +101,11 @@ async def add_safety_headers(
     return response
 
 
+@app.exception_handler(pipeline.ClaimExistsError)
+async def claim_exists(request: Request, error: pipeline.ClaimExistsError) -> JSONResponse:
+    return JSONResponse({"detail": "A claim with this number already exists"}, 409)
+
+
 @app.exception_handler(DataError)
 async def invalid_text(request: Request, error: DataError) -> JSONResponse:
     logger.info("Invalid characters sent to %s", request.url.path)

@@ -14,7 +14,7 @@ from app.extraction import ocr
 from app.llm.gemini import ModelUnavailableError
 from app.main import Website, app
 from app.rules.models import Plan, Policy
-from app.services import core_link, jobs, pipeline
+from app.services import core_link, jobs, pipeline, storage
 from tests.helpers import bill_rows, discharge_rows, page
 
 POLICY = Policy(
@@ -479,3 +479,79 @@ def test_questions_leave_room_for_reading_claims(client, files, db, monkeypatch)
         )
     reply = client.post(f"/api/claims/{claim}/chat", json={"question": "Who is the patient?"})
     assert reply.status_code == 429
+
+
+def test_hook_cannot_open_or_replace_an_uploaded_claim(client, files, db):
+    log_in(client)
+    submit(client, files)
+    with db() as connection:
+        connection.execute("update claims set source = 'upload'")
+    body = {"claim_id": "CLM1", "policy_number": "X", "files": ["https://files.test/a.pdf"]}
+    assert client.post("/api/eval/claims", json=body).status_code == 409
+
+
+def test_officer_cannot_reuse_a_claim_number(client, files):
+    log_in(client)
+    submit(client, files)
+    path = f"uploads/{'a' * 32}/0"
+    body = {
+        "claim_ref": "CLM1",
+        "policy_number": "STH2400001",
+        "files": [{"name": "a", "path": path}],
+    }
+    assert client.post("/api/claims", json=body).status_code == 409
+
+
+def test_long_file_continues_in_the_next_worker(client, files, db, monkeypatch):
+    from PIL import Image
+
+    url = submit(client, files)
+    with db() as connection:
+        connection.execute(
+            "delete from jobs where kind <> 'read_document' or payload ->>"
+            " 'document_id' <> (select id::text from documents where position = 1)"
+        )
+    monkeypatch.setattr(ocr, "load_pages", lambda _: [Image.new("RGB", (9, 9))] * 3)
+    monkeypatch.setattr(ocr, "read_page", lambda image, **_: page(discharge_rows()))
+    assert jobs.run_next(pipeline.HANDLERS, pipeline.after_job, stop_at=0)
+    with db() as connection:
+        job = connection.execute("select status, attempts from jobs").fetchone()
+        assert connection.execute("select count(*) as n from pages").fetchone()["n"] == 1
+    assert (job["status"], job["attempts"]) == ("queued", 0)
+    pipeline.run_worker(30)
+    with db() as connection:
+        assert connection.execute("select count(*) as n from pages").fetchone()["n"] == 3
+    assert client.get(url).json()["status"] == "ready"
+
+
+def test_decisions_of_one_claim_are_sent_one_at_a_time(client, files, db):
+    submit(client, files)
+    with db() as connection:
+        connection.execute("delete from jobs")
+        claim = connection.execute("select id from claims").fetchone()["id"]
+        jobs.enqueue(connection, "push_core", claim, decision_id="first")
+        jobs.enqueue(connection, "push_core", claim, decision_id="second")
+    assert jobs._take()["payload"]["decision_id"] == "first"
+    assert jobs._take() is None
+
+
+def test_claim_opens_when_page_images_are_not_available(client, files, monkeypatch):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim = client.get("/api/claims").json()[0]["id"]
+
+    def broken(self, paths):
+        raise storage.StorageError("down")
+
+    monkeypatch.setattr(storage.LocalStorage, "view_urls", broken)
+    detail = client.get(f"/api/claims/{claim}").json()
+    assert detail["adjudication"] and detail["pages"][0]["image_url"] is None
+
+
+def test_worker_calls_that_arrive_together_do_not_pile_up(client, monkeypatch):
+    from app.api import internal
+
+    monkeypatch.setattr(internal, "_places", internal.threading.BoundedSemaphore(1))
+    internal._places.acquire()
+    headers = {"X-Worker-Key": jobs.worker_key()}
+    assert client.post("/api/internal/work", headers=headers).json() == {"jobs": 0}
