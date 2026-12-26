@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     public_url: str = ""
     # Set by Vercel to the production domain, without a scheme.
     vercel_project_production_url: str = ""
+
+    @field_validator("supabase_url")
+    @classmethod
+    def keep_project_address(cls, value: str) -> str:
+        """Supabase also shows this address with an API path at the end."""
+        return value.strip().rstrip("/").removesuffix("/rest/v1")
 
     @property
     def base_url(self) -> str:

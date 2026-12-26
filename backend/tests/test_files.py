@@ -5,6 +5,7 @@ import io
 import pytest
 from PIL import Image
 
+from app.config import Settings
 from app.extraction.ocr import load_pages
 from app.llm import second_look
 from app.llm.gemini import Image as ModelImage
@@ -53,3 +54,13 @@ def test_broken_model_answer_falls_back_to_ocr(monkeypatch, answer):
 def test_private_addresses_are_refused(host):
     with pytest.raises(PermanentError, match="private"):
         check_public_url(f"http://{host}/file.pdf")
+
+
+@pytest.mark.parametrize("ending", ["", "/", "/rest/v1", "/rest/v1/"])
+def test_storage_address_accepts_the_data_api_form(ending):
+    settings = Settings(
+        database_url="postgresql://localhost/none",
+        app_secret="x" * 32,
+        supabase_url=f"https://project.supabase.co{ending}",
+    )
+    assert settings.supabase_url == "https://project.supabase.co"
