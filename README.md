@@ -202,10 +202,6 @@ frontend/src             Officer workbench
 
 ## AI usage log
 
-**Building it**
-
-I set the goals and limits, chose the hosting, tested the app by hand, and decided what to improve in the design, speed and security. Claude Code helped with the plan and wrote the code, UI, tests and documents under my direction.
-
 **Inside the product**
 
 | Feature | Model | Limit |
