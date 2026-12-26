@@ -1,0 +1,8 @@
+{
+  "title": "Starr Health change request, policy year 2027",
+  "effective_from": "2027-01-01",
+  "clauses": {
+    "CR-1": "A day-care claim is a treatment finished in under 24 hours that the policy pays without the usual 24-hour hospitalisation rule. Room-rent capping and its proportionate deduction do not apply to day-care claims (there is no room stay). Non-payables (clause 5.1), waiting periods, the cataract sub-limit and co-pay still apply.",
+    "CR-2": "A claim from a hospital outside Starr's network carries a 15% co-pay. Apply it after all other deductions, on top of any age co-pay, and never above 30% co-pay in total."
+  }
+}

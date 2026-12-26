@@ -1,0 +1,59 @@
+"""Application entry point."""
+
+import logging
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from app.api import auth, claims, eval_hook, internal, reports
+from app.config import ROOT, get_settings
+from app.services import jobs, pipeline
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logger = logging.getLogger(__name__)
+
+WEB_FOLDER = ROOT / "frontend" / "dist"
+
+
+def _worker_loop(stop: threading.Event) -> None:
+    while not stop.is_set():
+        try:
+            pipeline.run_worker(60)
+        except Exception:
+            logger.exception("Worker error")
+        jobs.wait_for_work(2)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    stop = threading.Event()
+    if settings.worker_mode == "thread":
+        for _ in range(settings.worker_threads):
+            threading.Thread(target=_worker_loop, args=(stop,), daemon=True).start()
+    yield
+    stop.set()
+
+
+app = FastAPI(title="Starr Claims Copilot", version="1.0.0", lifespan=lifespan)
+
+for module in (auth, claims, reports, internal):
+    app.include_router(module.router)
+if get_settings().enable_eval_hook:
+    app.include_router(eval_hook.router)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    logger.error("Unhandled error on %s", request.url.path, exc_info=error)
+    return JSONResponse({"detail": "Something went wrong. Please try again"}, status_code=500)
+
+
+# Used on-prem, where this server also serves the website.
+if WEB_FOLDER.is_dir():
+    app.mount("/", StaticFiles(directory=WEB_FOLDER, html=True), name="web")

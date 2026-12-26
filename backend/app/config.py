@@ -1,0 +1,40 @@
+"""Settings read from environment variables."""
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
+
+    database_url: SecretStr
+    supabase_url: str = ""
+    supabase_secret_key: SecretStr = SecretStr("")
+    storage_bucket: str = "claims"
+    # Used when Supabase storage is not configured, for example on-prem.
+    local_storage_dir: Path = ROOT / ".data" / "files"
+    storage_backend: str = "supabase"
+
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = "gemini-3.5-flash-lite"
+
+    core_url: str = "https://d1zpa9eaxy19y4.cloudfront.net"
+    core_username: str = "sandbox"
+    core_password: SecretStr = SecretStr("")
+
+    app_secret: SecretStr
+    enable_eval_hook: bool = False
+    # "thread" runs jobs in this process. "http" calls the worker URL, for serverless hosting.
+    worker_mode: str = "thread"
+    worker_threads: int = 2
+    public_url: str = ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

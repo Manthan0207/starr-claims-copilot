@@ -101,18 +101,13 @@ def _line_result(
     return LineResult(description, category, billed, rupees(billed), reason, "2.1")
 
 
-def _copay(
+def _copay_shares(
     terms: PlanTerms, rules: RuleSet, policy: Policy, facts: ClaimFacts
-) -> tuple[int, str, str]:
-    """Return the total percent, the clauses and a readable explanation."""
+) -> tuple[int, int]:
+    """Return the policy co-pay and the non-network co-pay left under the cap."""
     member = terms.member_copay(age_on(policy.date_of_birth, facts.admission_date))
     outside = rules.non_network_copay if facts.network is False else 0
-    total = min(member + outside, rules.copay_cap)
-    if not outside:
-        return total, "6.1", f"Co-pay {total}% (clause 6.1)"
-    detail = f"{member}% policy + {outside}% non-network" if member else "non-network hospital"
-    capped = f", capped at {rules.copay_cap}%" if member + outside > rules.copay_cap else ""
-    return total, "6.1" if member else "CR-2027", f"Co-pay {total}% ({detail}{capped})"
+    return member, min(member + outside, rules.copay_cap) - member
 
 
 def adjudicate(
@@ -153,10 +148,21 @@ def adjudicate(
         if payable > policy.sum_insured:
             reason = f"Sum insured {money(policy.sum_insured)} (clause 1.3)"
             apply("sum_insured", "1.3", policy.sum_insured, reason)
-        copay, copay_clause, copay_reason = _copay(terms, rules, policy, facts)
-        if copay:
-            after = rupees(Decimal(payable) * (100 - copay) / 100)
-            apply("copay", copay_clause, after, copay_reason)
+        member, outside = _copay_shares(terms, rules, policy, facts)
+        copay = member + outside
+        base = Decimal(payable)
+        if member:
+            after = rupees(base * (100 - member) / 100)
+            apply("copay", "6.1", after, f"Co-pay {member}% (clause 6.1)")
+        if outside:
+            after = rupees(base * (100 - copay) / 100)
+            reason = f"Non-network hospital co-pay {outside}% (clause CR-2)"
+            if outside < rules.non_network_copay:
+                reason = (
+                    f"Non-network hospital co-pay {rules.non_network_copay}%, held to {outside}%"
+                    f" by the {rules.copay_cap}% total limit (clause CR-2)"
+                )
+            apply("non_network_copay", "CR-2", after, reason)
 
     if is_daycare:
         notes.append("Day-care claim: room limit and proportionate deduction do not apply")

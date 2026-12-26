@@ -1,0 +1,244 @@
+"""End-to-end tests on a real database, with OCR, downloads and the core system faked."""
+
+import json
+from datetime import date
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.security import hash_password
+from app.core.soap import CoreStatus, CoreUnavailableError, PolicyNotFoundError, Submission
+from app.extraction import ocr
+from app.main import app
+from app.rules.models import Plan, Policy
+from app.services import core_link, jobs, pipeline
+from tests.helpers import bill_rows, discharge_rows, page
+
+POLICY = Policy(
+    "STH2400001", Plan.SENIOR, "Asha Rao", 66, "F", date(1960, 6, 1), 500_000, date(2020, 1, 1)
+)
+
+
+class FakeCore:
+    def __init__(self):
+        self.policy_error: Exception | None = None
+        self.sent: dict[str, tuple] = {}
+
+    def get_policy(self, number):
+        if self.policy_error:
+            raise self.policy_error
+        return POLICY
+
+    def submit_decision(self, claim, decision, amount, remarks, request_id):
+        self.sent.setdefault(request_id, (claim, decision, amount))
+        return Submission("REF1", "ACCEPTED")
+
+    def get_claim_status(self, claim):
+        amount = list(self.sent.values())[-1][2]
+        return CoreStatus("ACCEPTED", "REF1", str(amount))
+
+
+@pytest.fixture
+def core(monkeypatch):
+    fake = FakeCore()
+    monkeypatch.setattr(core_link, "get_core", lambda: fake)
+    return fake
+
+
+@pytest.fixture
+def files(monkeypatch):
+    """Map each file link to the rows printed on its page."""
+    from PIL import Image
+
+    pages: dict[str, list] = {}
+
+    def fake_download(url):
+        if pages[url] == "missing":
+            raise jobs.PermanentError("File link returned 404")
+        return url.encode()
+
+    def fake_load(content):
+        image = Image.new("RGB", (10, 10))
+        image.info["url"] = content.decode()
+        return [image]
+
+    monkeypatch.setattr(pipeline, "download", fake_download)
+    monkeypatch.setattr(ocr, "load_pages", fake_load)
+    monkeypatch.setattr(ocr, "read_page", lambda image, **_: page(pages[image.info["url"]]))
+    return pages
+
+
+@pytest.fixture
+def client(db, core, files):
+    with db() as connection:
+        connection.execute(
+            "insert into users (email, name, role, password_hash) values (%s, %s, %s, %s)",
+            ("officer@test", "Officer", "officer", hash_password("pw")),
+        )
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def submit(client, files, claim="CLM1", network=True, bill=None, discharge=None, age="66 / F"):
+    dates = {"age": age}
+    bill, discharge = bill or {}, discharge or {}
+    links = [f"https://files.test/{claim}/bill.pdf", f"https://files.test/{claim}/summary.pdf"]
+    files[links[0]] = bill_rows(**{**dates, **bill})
+    files[links[1]] = discharge_rows(**{"age": "66 years", **discharge})
+    body = {"claim_id": claim, "policy_number": "STH2400001", "files": links, "network": network}
+    response = client.post("/api/eval/claims", json=body)
+    assert set(response.json()) == {"status_url"}
+    return response.json()["status_url"]
+
+
+def finish(client, url):
+    pipeline.run_worker(30)
+    return client.get(url).json()
+
+
+def log_in(client):
+    login = {"email": "officer@test", "password": "pw"}
+    assert client.post("/api/auth/login", json=login).status_code == 200
+
+
+def test_hook_shape_and_result(client, files):
+    url = submit(client, files)
+    assert client.get(url).json() == {"status": "queued", "result": None}
+    assert finish(client, url) == {
+        "status": "ready",
+        "result": {
+            "decision": "partial",
+            "payable_amount": 12_000,
+            "claim_type": "inpatient",
+            "fields": {
+                "patient_name": "Asha Rao",
+                "admission_date": "2026-11-01",
+                "discharge_date": "2026-11-03",
+                "diagnosis": "Dengue fever",
+                "total_billed": 15_250,
+            },
+            "fraud_flags": [],
+        },
+    }
+
+
+def test_hook_applies_2027_rules(client, files):
+    day = {"admitted": "2027-01-04", "discharged": "2027-01-04"}
+    bill = {**day, "room": "Single room @ Rs 10,000/day x 1"}
+    result = finish(client, submit(client, files, network=False, bill=bill, discharge=day))
+    assert result["result"]["claim_type"] == "daycare"
+    assert result["result"]["payable_amount"] == 10_500
+
+
+def test_duplicate_across_claims_but_not_on_resend(client, files):
+    first = finish(client, submit(client, files, "CLM1"))
+    second = finish(client, submit(client, files, "CLM2"))
+    again = finish(client, submit(client, files, "CLM1"))
+    assert first["result"]["fraud_flags"] == again["result"]["fraud_flags"] == []
+    assert second["result"]["fraud_flags"] == ["duplicate_bill"]
+    assert second["result"]["decision"] == "query"
+
+
+def test_missing_file_becomes_a_query(client, files):
+    url = submit(client, files)
+    files["https://files.test/CLM1/summary.pdf"] = "missing"
+    result = finish(client, url)
+    assert (result["status"], result["result"]["decision"]) == ("ready", "query")
+
+
+def test_unknown_policy_is_sent_to_an_officer(client, files, core):
+    core.policy_error = PolicyNotFoundError("POLICY_NOT_FOUND")
+    result = finish(client, submit(client, files))
+    assert (result["status"], result["result"]["decision"]) == ("ready", "query")
+
+
+def test_core_outage_retries_then_fails_clearly(client, files, core, db):
+    core.policy_error = CoreUnavailableError("CORE_UNAVAILABLE")
+    url = submit(client, files)
+    for _ in range(jobs.MAX_ATTEMPTS):
+        pipeline.run_worker(30)
+        with db() as connection:
+            connection.execute("update jobs set run_after = now()")
+    assert client.get(url).json() == {"status": "failed", "result": None}
+
+
+def test_stopped_worker_is_replaced(client, files, db):
+    url = submit(client, files)
+    taken = jobs._take()
+    pipeline.run_worker(30)
+    assert client.get(url).json()["status"] != "ready"
+    with db() as connection:
+        connection.execute(
+            "update jobs set locked_until = now() - interval '1 second' where id = %s",
+            (taken["id"],),
+        )
+    assert finish(client, url)["status"] == "ready"
+
+
+def test_officer_override_reaches_the_core_once(client, files, core, db):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim_id = client.get("/api/claims").json()[0]["id"]
+    detail = client.get(f"/api/claims/{claim_id}").json()
+    body = {
+        "adjudication_id": detail["adjudication"]["id"],
+        "decision": "partial",
+        "payable_amount": 11_000,
+    }
+    url = f"/api/claims/{claim_id}/decision"
+    assert client.post(url, json=body).status_code == 422
+    saved = client.post(url, json={**body, "reason": "Duplicate pharmacy item removed"})
+    assert saved.json()["is_override"] is True
+    pipeline.run_worker(30)
+    with db() as connection:
+        connection.execute("update jobs set status = 'queued' where kind = 'push_core'")
+    pipeline.run_worker(30)
+    assert list(core.sent.values()) == [("CLM1", "partial", 11_000)]
+    after = client.get(f"/api/claims/{claim_id}").json()
+    assert after["decisions"][0]["core_status"] == "confirmed"
+    actions = [entry["action"] for entry in after["audit"]]
+    assert "decision_overridden" in actions and "core_confirmed" in actions
+
+
+def test_unknown_network_must_be_set_before_paying(client, files):
+    log_in(client)
+    day = {"admitted": "2027-02-01", "discharged": "2027-02-03"}
+    finish(client, submit(client, files, network=None, bill=day, discharge=day))
+    claim_id = client.get("/api/claims").json()[0]["id"]
+
+    def pay():
+        found = client.get(f"/api/claims/{claim_id}").json()["adjudication"]
+        body = {
+            "adjudication_id": found["id"],
+            "decision": found["result"]["decision"],
+            "payable_amount": found["result"]["payable_amount"],
+        }
+        return client.post(f"/api/claims/{claim_id}/decision", json=body)
+
+    assert pay().status_code == 409
+    assert client.put(f"/api/claims/{claim_id}/network", json={"network": False}).status_code == 204
+    assert (
+        client.get(f"/api/claims/{claim_id}").json()["adjudication"]["result"]["payable_amount"]
+        == 10_500
+    )
+    assert pay().status_code == 201
+
+
+def test_audit_log_cannot_be_changed(client, files, db):
+    submit(client, files)
+    with pytest.raises(Exception, match="append-only"), db() as connection:
+        connection.execute("delete from audit_log")
+
+
+def test_workbench_needs_a_login(client):
+    for path in ("/api/claims", "/api/metrics", "/api/audit"):
+        assert client.get(path).status_code == 401
+    assert client.post("/api/internal/work").status_code == 403
+
+
+def test_reports_load(client, files):
+    log_in(client)
+    finish(client, submit(client, files))
+    metrics = client.get("/api/metrics").json()
+    assert metrics["totals"]["claims"] == 1
+    assert json.dumps(client.get("/api/audit").json())

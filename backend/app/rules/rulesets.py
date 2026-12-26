@@ -56,3 +56,8 @@ def ruleset_for(admission: date) -> RuleSet:
         (r for r in RULESETS if r.effective_from <= admission),
         key=lambda r: r.effective_from,
     )
+
+
+def uses_network(version: str) -> bool:
+    """Tell whether a rule version needs the hospital's network status."""
+    return any(r.version == version and r.non_network_copay > 0 for r in RULESETS)

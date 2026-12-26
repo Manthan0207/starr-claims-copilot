@@ -1,0 +1,46 @@
+"""Downloads claim files and refuses links to private networks."""
+
+import ipaddress
+import socket
+from urllib.parse import urljoin, urlsplit
+
+import httpx
+
+from app.services.jobs import PermanentError
+
+MAX_BYTES = 25 * 1024 * 1024
+MAX_REDIRECTS = 3
+
+
+def check_public_url(url: str) -> None:
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise PermanentError("File link must be an http or https address")
+    port = parts.port or (443 if parts.scheme == "https" else 80)
+    try:
+        found = socket.getaddrinfo(parts.hostname, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as error:
+        raise ConnectionError("File host could not be found") from error
+    for entry in found:
+        if not ipaddress.ip_address(entry[4][0]).is_global:
+            raise PermanentError("File link points to a private address")
+
+
+def download(url: str) -> bytes:
+    with httpx.Client(timeout=30, follow_redirects=False) as http:
+        for _ in range(MAX_REDIRECTS + 1):
+            check_public_url(url)
+            with http.stream("GET", url) as response:
+                if response.is_redirect:
+                    url = urljoin(url, response.headers["location"])
+                    continue
+                if response.status_code in (400, 401, 403, 404, 410):
+                    raise PermanentError(f"File link returned {response.status_code}")
+                response.raise_for_status()
+                content = bytearray()
+                for chunk in response.iter_bytes():
+                    content += chunk
+                    if len(content) > MAX_BYTES:
+                        raise PermanentError("File is larger than 25 MB")
+                return bytes(content)
+    raise PermanentError("File link redirects too many times")
