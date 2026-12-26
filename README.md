@@ -147,7 +147,19 @@ Reading the status URL returns:
 }
 ```
 
-Sending the same `claim_id` again processes the claim from the start. The same bill under a different `claim_id` is reported as a duplicate.
+Sending the same `claim_id` again processes the claim from the start, unless an officer has already decided it. A decided claim keeps its result. The same bill under a different `claim_id` is reported as a duplicate.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| Website | React, TypeScript, Vite |
+| Server | Python 3.12, FastAPI |
+| Database and queue | PostgreSQL (Supabase for the demo) |
+| Reading documents | RapidOCR on our own server; Gemini 3.5 Flash-Lite for unclear pages |
+| Decisions and fraud checks | Our own Python rules, no AI |
+| Core system | SOAP client with sessions, retries and idempotency |
+| Hosting | Vercel and Supabase for the demo, Docker Compose on-prem |
 
 ## Folders
 

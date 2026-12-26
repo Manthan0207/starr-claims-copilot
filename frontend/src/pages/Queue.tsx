@@ -1,7 +1,7 @@
-import { useDeferredValue, useState } from "react";
-import { Link } from "react-router-dom";
+import { useDeferredValue, useState, type MouseEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { ClaimType, DecisionBadge, ErrorNote, FlagBadges } from "../components/Badges";
-import { duration, money, when } from "../format";
+import { duration, money, when, words } from "../format";
 import { useData } from "../hooks";
 import type { ClaimRow } from "../types";
 
@@ -13,9 +13,19 @@ const VIEWS = [
 
 const PAGE_LIMIT = 300;
 
+const isBeingRead = (claim: ClaimRow) => claim.status === "queued" || claim.status === "processing";
+
+const GROUPS: [string, string, (claim: ClaimRow) => boolean][] = [
+  ["all", "All claims", () => true],
+  ["ready", "Ready to review", (claim) => claim.status === "ready"],
+  ["flagged", "Fraud signals", (claim) => claim.fraud_flags.length > 0],
+  ["reading", "Being read", isBeingRead],
+  ["failed", "Failed", (claim) => claim.status === "failed"],
+];
+
 function Progress({ claim }: { claim: ClaimRow }) {
   if (claim.status === "failed") return <span className="badge reject">Failed</span>;
-  if (claim.status === "queued" || claim.status === "processing") {
+  if (isBeingRead(claim)) {
     return (
       <span className="progress">
         <progress max={claim.documents || 1} value={claim.documents_done} aria-label="Files read" />
@@ -35,13 +45,26 @@ export function Queue() {
   const [view, setView] = useState<string>("open");
   const [search, setSearch] = useState("");
   const [order, setOrder] = useState("newest");
-  const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const [group, setGroup] = useState("all");
+  const navigate = useNavigate();
   const query = useDeferredValue(search.trim());
   const { data, error, reload } = useData<ClaimRow[]>(
     `/claims?status=${view}&search=${encodeURIComponent(query)}&order=${order}`,
     6000,
   );
-  const rows = data?.filter((claim) => !onlyFlagged || claim.fraud_flags.length > 0);
+  const groups = GROUPS.map(([value, label, belongs]) => ({ value, label, claims: data?.filter(belongs) ?? [] }));
+  // Empty groups are hidden, except the one in use.
+  const visible = groups.filter((item) => item.value === "all" || item.value === group || item.claims.length > 0);
+  const rows = data && groups.find((item) => item.value === group)?.claims;
+
+  const changeView = (value: string) => {
+    setView(value);
+    setGroup("all");
+  };
+  const openRow = (event: MouseEvent, id: string) => {
+    const usesLink = (event.target as HTMLElement).closest("a");
+    if (!usesLink && !window.getSelection()?.toString()) navigate(`/claims/${id}`);
+  };
 
   return (
     <>
@@ -54,26 +77,35 @@ export function Queue() {
       <div className="filters">
         <div className="tabs" role="group" aria-label="Show">
           {VIEWS.map(([value, label]) => (
-            <button key={value} aria-pressed={view === value} onClick={() => setView(value)}>
+            <button key={value} aria-pressed={view === value} onClick={() => changeView(value)}>
               {label}
             </button>
           ))}
         </div>
         <input
           type="search"
-          placeholder="Search claim, policy or member"
+          placeholder="Search claim, policy, member or hospital"
           aria-label="Search claims"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
-        <label className="check">
-          <input type="checkbox" checked={onlyFlagged} onChange={(e) => setOnlyFlagged(e.target.checked)} />
-          Fraud signals only
-        </label>
         <select aria-label="Sort claims" value={order} onChange={(e) => setOrder(e.target.value)}>
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
         </select>
+      </div>
+      <div className="groups" role="group" aria-label="Filter claims">
+        {visible.map((item) => (
+          <button
+            key={item.value}
+            className={`group ${item.value}`}
+            aria-pressed={group === item.value}
+            onClick={() => setGroup(item.value)}
+          >
+            <strong>{data ? item.claims.length : "–"}</strong>
+            {item.label}
+          </button>
+        ))}
       </div>
       <ErrorNote message={error} onRetry={reload} />
       <div className="table-wrap">
@@ -87,19 +119,18 @@ export function Queue() {
               <th className="number">Billed</th>
               <th className="number">Payable</th>
               <th>Received</th>
-              <th>Age</th>
             </tr>
           </thead>
           <tbody>
             {rows?.map((claim) => (
-              <tr key={claim.id}>
+              <tr key={claim.id} onClick={(event) => openRow(event, claim.id)}>
                 <td>
                   <Link to={`/claims/${claim.id}`}>{claim.claim_ref}</Link>
                   <small>{claim.policy_number}</small>
                 </td>
                 <td>
                   {claim.patient_name ?? "–"}
-                  <small>{claim.plan ?? ""}</small>
+                  <small>{claim.plan && words(claim.plan.toLowerCase())}</small>
                 </td>
                 <td>
                   {claim.diagnosis ?? "–"}
@@ -115,8 +146,10 @@ export function Queue() {
                 </td>
                 <td className="number">{money(claim.total_billed)}</td>
                 <td className="number">{money(claim.final_amount ?? claim.payable_amount)}</td>
-                <td>{when(claim.received_at)}</td>
-                <td>{waitingFor(claim)}</td>
+                <td>
+                  {claim.decided_at ? `Decided in ${waitingFor(claim)}` : `${waitingFor(claim)} ago`}
+                  <small>{when(claim.received_at)}</small>
+                </td>
               </tr>
             ))}
           </tbody>

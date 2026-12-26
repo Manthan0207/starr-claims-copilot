@@ -22,6 +22,14 @@ interface MetricsData {
   model_cost_inr_per_claim: number;
 }
 
+const STEPS: Record<string, string> = {
+  read_document: "Read one file",
+  fetch_policy: "Get the policy",
+  adjudicate: "Calculate the decision",
+  explain: "Explain the decision",
+  push_core: "Send to the core system",
+};
+
 function Tile({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
     <div className="tile">
@@ -93,7 +101,7 @@ export function Metrics() {
             <tbody>
               {data.steps.map((row) => (
                 <tr key={row.step}>
-                  <td>{words(row.step)}</td>
+                  <td>{STEPS[row.step] ?? words(row.step)}</td>
                   <td className="number">{row.runs}</td>
                   <td className="number">{(row.median_ms / 1000).toFixed(1)} s</td>
                   <td className="number">{(row.p90_ms / 1000).toFixed(1)} s</td>

@@ -1,4 +1,4 @@
-import { DECISIONS, money, when, words } from "../format";
+import { CLAIM_TYPES, DECISIONS, FLAGS, money, when, words } from "../format";
 import type { AuditEntry, OfficerDecision } from "../types";
 
 const CORE: Record<string, string> = {
@@ -10,10 +10,25 @@ const CORE: Record<string, string> = {
   failed: "Not sent yet. It will be retried",
 };
 
+const NAMES: Record<string, string> = { ...DECISIONS, ...CLAIM_TYPES, ...FLAGS };
+
+function show(key: string, value: unknown): string {
+  if (typeof value === "number" && key.endsWith("amount")) return money(value);
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.map((item) => show(key, item)).join(", ");
+  if (value && typeof value === "object") {
+    return Object.entries(value)
+      .map(([name, item]) => `${words(name)} ${show(name, item)}`)
+      .join(", ");
+  }
+  const text = String(value);
+  return NAMES[text] ?? text;
+}
+
 function describe(detail: Record<string, unknown>): string {
   return Object.entries(detail)
     .filter(([, value]) => value !== null && value !== "" && !(Array.isArray(value) && value.length === 0))
-    .map(([key, value]) => `${words(key)}: ${typeof value === "object" ? JSON.stringify(value) : String(value)}`)
+    .map(([key, value]) => `${words(key)}: ${show(key, value)}`)
     .join(" · ");
 }
 

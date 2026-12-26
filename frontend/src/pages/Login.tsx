@@ -26,7 +26,7 @@ export function Login({ onLogin }: { onLogin: (user: User) => void }) {
       <form onSubmit={submit} className="panel">
         <img src="/icon.svg" alt="" width="40" height="40" />
         <h1>Starr Claims Copilot</h1>
-        <p className="muted">Log in to review claims</p>
+        <p className="muted">It reads the documents and applies the policy. You make the decision.</p>
         <label>
           Email
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required />

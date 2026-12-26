@@ -97,11 +97,13 @@ def list_claims(
             ) d on c.status = 'decided'
             left join core_outbox o on o.decision_id = d.id
             where c.status = any(%s) and (c.claim_ref ilike %s or c.policy_number ilike %s
-                or p.data ->> 'member_name' ilike %s)
+                or p.data ->> 'member_name' ilike %s
+                or c.record #>> '{fields,patient_name,value}' ilike %s
+                or c.record #>> '{fields,hospital,value}' ilike %s)
             order by case when %s = 'oldest' then c.received_at end, c.received_at desc
             limit 300
             """,
-            (statuses, pattern, pattern, pattern, order),
+            (statuses, *[pattern] * 5, order),
         ).fetchall()
     for row in rows:
         row["fraud_flags"] = pipeline.flags_of(row.pop("signals") or [])

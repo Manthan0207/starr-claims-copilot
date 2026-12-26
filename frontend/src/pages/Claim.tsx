@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { ClaimType, DecisionBadge, ErrorNote, FlagBadges } from "../components/Badges";
 import { Chat } from "../components/Chat";
@@ -8,7 +8,7 @@ import { DocumentViewer, type Highlight } from "../components/DocumentViewer";
 import { AuditList, DecisionList } from "../components/History";
 import { FLAGS, money, when, words } from "../format";
 import { useData } from "../hooks";
-import type { ClaimDetail, Citation, User } from "../types";
+import type { ClaimDetail, ClaimRow, Citation, User } from "../types";
 
 const FIELDS = [
   "patient_name",
@@ -49,6 +49,19 @@ function ClaimView({ id, user }: { id: string; user: User }) {
   const [pageId, setPageId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [actionError, setActionError] = useState("");
+  const navigate = useNavigate();
+
+  const openNext = async () => {
+    try {
+      const open = await api<ClaimRow[]>("/claims?status=open&order=oldest");
+      const ready = open.filter((row) => row.status === "ready");
+      const place = ready.findIndex((row) => row.id === id);
+      const next = ready[place + 1] ?? ready.find((row) => row.id !== id);
+      navigate(next ? `/claims/${next.id}` : "/");
+    } catch (caught) {
+      setActionError((caught as ApiError).message);
+    }
+  };
 
   const show = (target: Highlight) => {
     setHighlight(target);
@@ -89,7 +102,14 @@ function ClaimView({ id, user }: { id: string; user: User }) {
             {when(claim.received_at)}
           </p>
         </div>
-        {!working && claim.status !== "decided" && <button onClick={() => act("/retry", "POST")}>Process again</button>}
+        <div className="actions">
+          {!working && claim.status !== "decided" && (
+            <button onClick={() => act("/retry", "POST")}>Process again</button>
+          )}
+          <button className={claim.status === "decided" ? "primary" : ""} onClick={openNext}>
+            Next claim
+          </button>
+        </div>
       </div>
       <ErrorNote message={actionError || error} />
 

@@ -4,6 +4,10 @@ import { api, ApiError, uploadFiles } from "../api";
 import { ErrorNote } from "../components/Badges";
 
 const MAX_SIZE = 25 * 1024 * 1024;
+const MAX_FILES = 40;
+
+const size = (bytes: number) =>
+  bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
 export function NewClaim() {
   const navigate = useNavigate();
@@ -16,10 +20,18 @@ export function NewClaim() {
   const [error, setError] = useState("");
 
   const addFiles = (list: FileList | null) => {
-    const added = Array.from(list ?? []);
+    const isSame = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+    const added = Array.from(list ?? []).filter((file) => !files.some((other) => isSame(file, other)));
     const tooLarge = added.find((file) => file.size > MAX_SIZE);
-    setError(tooLarge ? `${tooLarge.name} is larger than 25 MB` : "");
-    setFiles((current) => [...current, ...added.filter((file) => file.size <= MAX_SIZE)].slice(0, 40));
+    const all = [...files, ...added.filter((file) => file.size <= MAX_SIZE)];
+    setError(
+      tooLarge
+        ? `${tooLarge.name} is larger than 25 MB`
+        : all.length > MAX_FILES
+          ? `A claim can have up to ${MAX_FILES} files. The rest were left out`
+          : "",
+    );
+    setFiles(all.slice(0, MAX_FILES));
   };
 
   const submit = async (event: FormEvent) => {
@@ -49,6 +61,7 @@ export function NewClaim() {
   return (
     <form className="panel narrow" onSubmit={submit}>
       <h1>New claim</h1>
+      <p className="muted">The documents are read automatically. You then review the recommended decision.</p>
       <div className="pair">
         <label>
           Claim number
@@ -81,15 +94,27 @@ export function NewClaim() {
           addFiles(e.dataTransfer.files);
         }}
       >
-        <strong>Add bills, discharge summary, prescriptions and ID</strong>
+        <strong>Drop bills, discharge summary, prescriptions and ID here</strong>
         <span className="muted">PDF or photos, up to 25 MB each</span>
-        <input type="file" multiple accept="application/pdf,image/*" onChange={(e) => addFiles(e.target.files)} />
+        <span className="button">Choose files</span>
+        <input
+          type="file"
+          multiple
+          className="hidden-input"
+          accept="application/pdf,image/*"
+          onChange={(e) => {
+            addFiles(e.target.files);
+            e.target.value = "";
+          }}
+        />
       </label>
       {files.length > 0 && (
         <ul className="files">
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`}>
-              {file.name}
+              <span>
+                {file.name} <span className="muted">{size(file.size)}</span>
+              </span>
               <button
                 type="button"
                 className="link"

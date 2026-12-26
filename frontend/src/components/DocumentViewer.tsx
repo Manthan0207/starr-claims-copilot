@@ -20,7 +20,9 @@ const PADDING = 0.6;
 const LINK_MS = 50 * 60 * 1000;
 
 export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props) {
-  const page = pages.find((item) => item.id === pageId) ?? pages[0];
+  // The bill is what an officer checks first.
+  const first = pages.find((item) => item.doc_type === "bill") ?? pages[0];
+  const page = pages.find((item) => item.id === pageId) ?? first;
   const [zoom, setZoom] = useState(1);
   const [showAll, setShowAll] = useState(false);
   const [failed, setFailed] = useState(false);
