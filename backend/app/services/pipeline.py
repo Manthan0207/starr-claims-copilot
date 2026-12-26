@@ -177,14 +177,9 @@ def read_image(image, jpeg: bytes, claim_id: str | None) -> tuple[PageData, str]
     best = parse_page(ocr.read_page(image))
     if not problems(best):
         return best, "ocr"
-    attempts = [{"detailed": True}]
-    if best.doc_type is DocType.OTHER:
-        attempts += [{"rotation": 90}, {"rotation": 180}, {"rotation": 270}]
-    for options in attempts:
-        again = parse_page(ocr.read_page(image, **options))
-        if len(problems(again)) < len(problems(best)) or (
-            best.doc_type is DocType.OTHER and again.doc_type is not DocType.OTHER
-        ):
+    if best.doc_type is not DocType.OTHER:
+        again = parse_page(ocr.read_page(image, detailed=True))
+        if len(problems(again)) < len(problems(best)):
             best = again
         if not problems(best):
             return best, "ocr-detailed"
@@ -193,6 +188,12 @@ def read_image(image, jpeg: bytes, claim_id: str | None) -> tuple[PageData, str]
             return merge(best, read_with_model(Image(jpeg), claim_id)), "ocr+model"
         except ModelUnavailableError:
             pass
+    if best.doc_type is DocType.OTHER:
+        # Without the model, a sideways photo can still be read by turning it.
+        for rotation in (90, 180, 270):
+            turned = parse_page(ocr.read_page(image, rotation=rotation))
+            if turned.doc_type is not DocType.OTHER:
+                return turned, "ocr-detailed"
     return best, "ocr-detailed"
 
 

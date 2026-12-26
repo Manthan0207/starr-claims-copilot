@@ -86,10 +86,11 @@ def _identity(claim: AssembledClaim, policy: Policy) -> list[Signal]:
 
 def _identity_problems(reading: PageReading, policy: Policy) -> list[str]:
     data, found = reading.data, []
-    name = data.get("patient_name")
-    handwritten = data.doc_type is DocType.PRESCRIPTION
-    if name and not same_person(name, policy.member_name, handwritten=handwritten):
-        found.append(name)
+    name = data.fields.get("patient_name")
+    if name:
+        loose = data.doc_type is DocType.PRESCRIPTION or name.source == "model"
+        if not same_person(name.value, policy.member_name, loose=loose):
+            found.append(name.value)
     age = data.get("age")
     if age and age.isdigit() and abs(int(age) - _expected_age(data, policy)) > AGE_TOLERANCE:
         found.append(age)

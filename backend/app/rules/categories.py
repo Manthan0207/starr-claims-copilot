@@ -58,7 +58,10 @@ _SPECIFIC_WAITING: dict[str, str] = {
     "kidney stones": r"kidneystone|renalcalcul|uretericcalcul|nephrolith|lithotripsy|\(n20",
 }
 _ACCIDENT = re.compile(r"fracture|accident|injury|trauma|dislocation|burns?\b|\([st]\d\d")
-_DAYCARE_TEXT = re.compile(r"day[\s\-\u2010-\u2015]*care", re.IGNORECASE)
+# English, and the same words written in Hindi.
+_DAYCARE_TEXT = re.compile(
+    r"day[\s\-\u2010-\u2015]*care|\u0921\u0947[\s\-]*\u0915\u0947\u092f\u0930", re.IGNORECASE
+)
 _DAYCARE_PROCEDURES = re.compile(
     r"cataract|phacoemuls|dialysis|chemotherap|lithotripsy|kidneystone|tonsillectomy|endoscop|colonoscop"
 )

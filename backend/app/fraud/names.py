@@ -14,7 +14,7 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower()).translate(_CONFUSED)
 
 
-def same_person(first: str, second: str, *, handwritten: bool = False) -> bool:
+def same_person(first: str, second: str, *, loose: bool = False) -> bool:
     left, right = _key(first), _key(second)
     if not left or not right:
         return True
@@ -23,6 +23,6 @@ def same_person(first: str, second: str, *, handwritten: bool = False) -> bool:
     words = (sorted(_key(w) for w in name.split()) for name in (first, second))
     if next(words) == next(words):
         return True
-    # Handwriting is read less reliably, so one more slip is allowed.
-    allowed = 2 if handwritten and min(len(left), len(right)) >= 8 else 1
+    # Handwriting and names written in Hindi vary more, so one more slip is allowed.
+    allowed = 2 if loose and min(len(left), len(right)) >= 8 else 1
     return Levenshtein.distance(left, right) <= allowed

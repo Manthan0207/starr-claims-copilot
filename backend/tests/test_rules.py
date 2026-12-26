@@ -149,7 +149,15 @@ def test_daycare_starts_on_the_cut_off_date(admitted, claim_type, payable):
     assert (result.claim_type, result.payable_amount) == (claim_type, payable)
 
 
-@pytest.mark.parametrize("text", ["Day care procedure", "DAY-CARE", "Daycareprocedure done"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Day care procedure",
+        "DAY-CARE",
+        "Daycareprocedure done",
+        "\u0921\u0947 \u0915\u0947\u092f\u0930",
+    ],
+)
 def test_daycare_is_found_in_the_discharge_summary(text):
     facts = make_facts([("Pharmacy", 10_000)], admitted=AFTER, nights=1, discharge_text=text)
     result = adjudicate(make_policy(), facts)

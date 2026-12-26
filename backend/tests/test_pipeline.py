@@ -4,12 +4,13 @@ import json
 from datetime import date
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.security import hash_password
 from app.core.soap import CoreStatus, CoreUnavailableError, PolicyNotFoundError, Submission
 from app.extraction import ocr
-from app.main import app
+from app.main import Website, app
 from app.rules.models import Plan, Policy
 from app.services import core_link, jobs, pipeline
 from tests.helpers import bill_rows, discharge_rows, page
@@ -249,6 +250,15 @@ def test_workbench_needs_a_login(client):
     for path in ("/api/claims", "/api/metrics", "/api/audit"):
         assert client.get(path).status_code == 401
     assert client.post("/api/internal/work").status_code == 403
+
+
+def test_website_links_open_directly(tmp_path):
+    (tmp_path / "index.html").write_text("start page")
+    site = FastAPI()
+    site.mount("/", Website(directory=tmp_path, html=True))
+    with TestClient(site) as browser:
+        assert browser.get("/claims/123").text == "start page"
+        assert browser.get("/api/unknown").status_code == 404
 
 
 def test_reports_load(client, files):

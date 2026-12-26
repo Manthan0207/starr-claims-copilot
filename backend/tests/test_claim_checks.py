@@ -101,3 +101,9 @@ def test_facts_carry_room_and_daycare_text():
     assert facts.room.is_icu and facts.room.days == 2
     assert "day care" in facts.discharge_text
     assert facts.network is False
+
+
+def test_names_from_hindi_pages_allow_spelling_variants():
+    assert same_person("Meera Nayar", "Meera Nair", loose=True)
+    assert not same_person("Meera Nayar", "Meera Nair")
+    assert not same_person("Meera Joshi", "Meera Nair", loose=True)

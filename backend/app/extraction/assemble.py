@@ -151,7 +151,7 @@ def _member_name(
     """Prefer the core system spelling when a document shows the same person."""
     for reading in readings:
         found = reading.data.fields.get("patient_name")
-        if found and same_person(found.value, policy.member_name):
+        if found and same_person(found.value, policy.member_name, loose=found.source == "model"):
             return Resolved(policy.member_name, reading.page_id, found.box, found.confidence)
     if fallback:
         return fallback

@@ -5,9 +5,11 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException
+from starlette.types import Scope
 
 from app.api import auth, claims, eval_hook, internal, reports
 from app.config import ROOT, get_settings
@@ -27,6 +29,18 @@ def _worker_loop(stop: threading.Event) -> None:
         except Exception:
             logger.exception("Worker error")
         jobs.wait_for_work(2)
+
+
+class Website(StaticFiles):
+    """Serves the website and returns its start page for links such as /claims/123."""
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        try:
+            return await super().get_response(path, scope)
+        except HTTPException as error:
+            if error.status_code != 404 or path.startswith(("api", "assets")):
+                raise
+            return await super().get_response("index.html", scope)
 
 
 @asynccontextmanager
@@ -56,4 +70,4 @@ async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
 
 # Used on-prem, where this server also serves the website.
 if WEB_FOLDER.is_dir():
-    app.mount("/", StaticFiles(directory=WEB_FOLDER, html=True), name="web")
+    app.mount("/", Website(directory=WEB_FOLDER, html=True), name="web")
