@@ -156,8 +156,9 @@ Sending the same `claim_id` again processes the claim from the start, unless an 
 | Website | React, TypeScript, Vite |
 | Server | Python 3.12, FastAPI |
 | Database and queue | PostgreSQL (Supabase for the demo) |
-| Reading documents | RapidOCR on our own server; Gemini 3.5 Flash-Lite for unclear pages |
-| Decisions and fraud checks | Our own Python rules, no AI |
+| AI for reading | RapidOCR neural networks on our own server; Gemini 3.5 Flash-Lite for pages OCR cannot read with confidence |
+| AI for officers | Gemini 3.5 Flash-Lite explains each clause and answers questions about a claim |
+| Decisions and fraud checks | Dated Python rules taken from the policy wordings, so the same claim always gets the same amount |
 | Core system | SOAP client with sessions, retries and idempotency |
 | Hosting | Vercel and Supabase for the demo, Docker Compose on-prem |
 
