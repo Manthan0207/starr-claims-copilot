@@ -24,7 +24,7 @@ Other documents: [Architecture](ARCHITECTURE.md) · [Discovery and rollout plan]
 | | Feature | Status |
 |---|---|---|
 | M1 | Discovery, architecture, rollout plan | Done |
-| M2 | Upload, page classification, extraction, retries, progress | Done |
+| M2 | Upload, page classification, extraction, retries, progress, adding a missing file later | Done |
 | M3 | Rules engine with a reason and clause per line; clause explanations with checked quotes | Done |
 | M4 | Duplicate bills, impossible dates, total mismatch, name or age mismatch | Done |
 | M5 | Queue, source highlights, overrides with reasons, turnaround metrics | Done |
@@ -32,7 +32,7 @@ Other documents: [Architecture](ARCHITECTURE.md) · [Discovery and rollout plan]
 | M7 | Day-care claims and non-network co-pay from 1 Jan 2027 | Done |
 | G1 | Reproducible evaluations | Done |
 | G2 | Audit trail that cannot be edited | Done |
-| Bonus | Chat limited to one claim's documents | Done |
+| Bonus | Chat limited to one claim's documents, with streamed answers | Done |
 | Bonus | Docker Compose install | Done, tested on every push |
 | Bonus | Hindi pages | Works on one printed-style sample of our own. Not measured on real Hindi handwriting |
 

@@ -14,7 +14,12 @@ function readMessage(body: unknown): string {
   return "Something went wrong. Please try again";
 }
 
-export async function api<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+interface Options {
+  method?: string;
+  body?: unknown;
+}
+
+async function send(path: string, options: Options): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`/api${path}`, {
@@ -25,19 +30,48 @@ export async function api<T>(path: string, options: { method?: string; body?: un
   } catch {
     throw new ApiError(0, "Could not reach the server. Check your connection");
   }
-  const text = await response.text();
-  const body: unknown = text && response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : null;
   if (!response.ok) {
     if (response.status === 401 && path !== "/auth/me" && path !== "/auth/login") {
       window.dispatchEvent(new Event("signed-out"));
     }
-    throw new ApiError(response.status, readMessage(body));
+    throw new ApiError(response.status, readMessage(await readJson(response)));
   }
-  return body as T;
+  return response;
 }
 
+async function readJson(response: Response): Promise<unknown> {
+  const text = await response.text();
+  return text && response.headers.get("content-type")?.includes("json") ? JSON.parse(text) : null;
+}
+
+export async function api<T>(path: string, options: Options = {}): Promise<T> {
+  return (await readJson(await send(path, options))) as T;
+}
+
+/** Read an answer that arrives in parts, with one JSON object on each line. */
+export async function apiStream<T>(path: string, body: unknown, onPart: (part: T) => void) {
+  const response = await send(path, { method: "POST", body });
+  const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let rest = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const lines = (rest + value).split("\n");
+      rest = lines.pop()!;
+      lines.filter(Boolean).forEach((line) => onPart(JSON.parse(line) as T));
+    }
+  } catch (caught) {
+    throw caught instanceof ApiError ? caught : new ApiError(0, "The connection was lost. Please try again");
+  }
+}
+
+export const MAX_FILE_SIZE = 25 * 1024 * 1024;
+
 /** Send files straight to storage, then return their saved paths. */
-export async function uploadFiles(files: File[], onProgress: (done: number) => void) {
+export async function uploadFiles(files: File[], onProgress?: (done: number) => void) {
+  const tooLarge = files.find((file) => file.size > MAX_FILE_SIZE);
+  if (tooLarge) throw new ApiError(0, `${tooLarge.name} is larger than 25 MB`);
   const targets = await api<{ url: string; path: string }[]>("/claims/uploads", {
     method: "POST",
     body: { count: files.length },
@@ -52,7 +86,7 @@ export async function uploadFiles(files: File[], onProgress: (done: number) => v
         body: file,
       });
       if (!response.ok) throw new ApiError(response.status, `Could not upload ${file.name}`);
-      onProgress(++done);
+      onProgress?.(++done);
       return { name: file.name, path: target.path };
     }),
   );

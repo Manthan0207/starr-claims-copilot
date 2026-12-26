@@ -11,6 +11,7 @@ from app.api.security import hash_password
 from app.config import get_settings
 from app.core.soap import CoreStatus, CoreUnavailableError, PolicyNotFoundError, Submission
 from app.extraction import ocr
+from app.llm import chat
 from app.llm.gemini import ModelUnavailableError
 from app.main import Website, app
 from app.rules.models import Plan, Policy
@@ -555,3 +556,75 @@ def test_worker_calls_that_arrive_together_do_not_pile_up(client, monkeypatch):
     internal._places.acquire()
     headers = {"X-Worker-Key": jobs.worker_key()}
     assert client.post("/api/internal/work", headers=headers).json() == {"jobs": 0}
+
+
+def submit_part(client, files, name, rows, claim="CLM1"):
+    link = f"https://files.test/{claim}/{name}.pdf"
+    files[link] = rows
+    body = {"claim_id": claim, "policy_number": "STH2400001", "files": [link], "network": True}
+    return client.post("/api/eval/claims", json=body).json()["status_url"]
+
+
+def test_summary_without_a_bill_asks_for_the_bill(client, files):
+    log_in(client)
+    answer = finish(client, submit_part(client, files, "summary", discharge_rows()))["result"]
+    assert (answer["decision"], answer["payable_amount"]) == ("query", 0)
+    claim = client.get("/api/claims").json()[0]["id"]
+    result = client.get(f"/api/claims/{claim}").json()["adjudication"]["result"]
+    assert result["reason"].startswith("No hospital bill was found")
+
+
+def test_bill_without_a_summary_is_never_approved(client, files):
+    url = submit_part(client, files, "bill", bill_rows(age="66 / F"))
+    answer = finish(client, url)["result"]
+    assert (answer["decision"], answer["payable_amount"]) == ("query", 12_000)
+
+
+@pytest.mark.parametrize("is_sent_for_review", [False, True])
+def test_missing_bill_can_be_added_later(client, files, monkeypatch, is_sent_for_review):
+    log_in(client)
+    url = submit_part(client, files, "summary", discharge_rows(age="66 years"))
+    finish(client, url)
+    claim = client.get("/api/claims").json()[0]["id"]
+    if is_sent_for_review:
+        current = client.get(f"/api/claims/{claim}").json()["adjudication"]["id"]
+        body = {"adjudication_id": current, "decision": "query", "payable_amount": 0}
+        assert client.post(f"/api/claims/{claim}/decision", json=body).status_code == 201
+    path = f"uploads/{'a' * 32}/0"
+    files[path] = bill_rows(age="66 / F")
+    saved = storage.get_storage()
+    monkeypatch.setattr(type(saved), "load", lambda self, name: self_or_new(name, path))
+    body = {"files": [{"name": "bill.pdf", "path": path}]}
+    assert client.post(f"/api/claims/{claim}/files", json=body).status_code == 202
+    answer = finish(client, url)["result"]
+    assert (answer["decision"], answer["payable_amount"]) == ("partial", 12_000)
+
+
+def self_or_new(name, path):
+    return path.encode() if name == path else b"https://files.test/CLM1/summary.pdf"
+
+
+def test_answer_arrives_in_parts(client, files, monkeypatch):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim = client.get("/api/claims").json()[0]["id"]
+    pieces = [
+        '{"answer": "No. \\u20',
+        'b912,000 \\"only',
+        '\\"", "page_ids": ["x"], "cla',
+        'uses": ["6.1"]}',
+    ]
+    monkeypatch.setattr(chat, "ask_stream", lambda *a, **k: iter(pieces))
+    reply = client.post(f"/api/claims/{claim}/chat", json={"question": "Can I claim 35k?"})
+    parts = [json.loads(line) for line in reply.text.splitlines()]
+    assert "".join(part.get("text", "") for part in parts) == 'No. \u20b912,000 "only"'
+    assert len(parts) == 4 and parts[-1] == {"page_ids": [], "clauses": ["6.1"]}
+
+
+def test_busy_model_gives_a_clear_error(client, files, monkeypatch):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim = client.get("/api/claims").json()[0]["id"]
+    # The tests have no API key, so the model never answers.
+    reply = client.post(f"/api/claims/{claim}/chat", json={"question": "Can I claim 35k?"})
+    assert reply.status_code == 503

@@ -740,6 +740,17 @@ blockquote {
   margin-top: 0.4rem;
 }
 
+.add-files {
+  position: relative;
+  display: inline-block;
+  font-weight: 400;
+}
+
+.add-files:focus-within {
+  outline: 3px solid var(--mark);
+  outline-offset: 2px;
+}
+
 /* Hidden from view but still reachable by keyboard and screen readers. */
 .hidden-input {
   position: absolute;

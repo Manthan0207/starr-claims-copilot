@@ -311,19 +311,45 @@ def evaluate(
     """Run the rules and return a JSON-ready result."""
     if policy is None:
         return _manual_result("Policy was not found in the core system", assembled)
+    found = {reading.data.doc_type for reading in assembled.readings}
     blocking = [name for name in assembled.missing if name in ("admission_date", "bill lines")]
     if blocking:
-        shown = ", ".join(name.replace("_", " ") for name in blocking)
-        return _manual_result(f"Could not find: {shown}. Please check the documents", assembled)
+        result = _manual_result(_blocking_reason(blocking, found), assembled)
+        result["notes"] = _missing_documents(found) + _page_notes(assembled)
+        return result
     reasons = [signal.reason for signal in signals]
+    if DocType.DISCHARGE not in found:
+        reasons.append(
+            "No discharge summary was found, so the diagnosis and waiting periods"
+            " cannot be checked (clause 7.1)"
+        )
     reasons += [f"File {name} could not be read (clause 7.2)" for name in unreadable]
     result = plain(asdict(adjudicate(policy, to_facts(assembled, network), tuple(reasons), rules)))
     other_gaps = [name for name in assembled.missing if name not in blocking]
     if other_gaps:
         shown = ", ".join(name.replace("_", " ") for name in other_gaps)
         result["notes"].append(f"Not found in the documents: {shown}")
-    result["notes"] += _page_notes(assembled)
+    result["notes"] += _missing_documents(found) + _page_notes(assembled)
     return result
+
+
+def _blocking_reason(blocking: list[str], found: set[DocType]) -> str:
+    """Say what is missing and what the officer can do about it."""
+    if DocType.BILL not in found:
+        return (
+            "No hospital bill was found, so the amount cannot be calculated."
+            " Add the bill to this claim (clause 7.1)"
+        )
+    if "bill lines" in blocking:
+        return "The charges on the bill could not be read. Add a clearer copy of the bill"
+    return "The admission date could not be read. Add a clearer copy of the bill or summary"
+
+
+def _missing_documents(found: set[DocType]) -> list[str]:
+    """List documents asked for in clause 7.1 that do not stop the calculation."""
+    names = {DocType.ID_CARD: "member ID card", DocType.PRESCRIPTION: "prescription"}
+    missing = [name for kind, name in names.items() if kind not in found]
+    return [f"Not in the files (clause 7.1): {', '.join(missing)}"] if missing else []
 
 
 def _page_notes(assembled: AssembledClaim) -> list[str]:

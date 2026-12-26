@@ -3,17 +3,20 @@
 import json
 import logging
 import re
+from collections.abc import Iterator
 from datetime import date
+from itertools import chain
 from typing import Annotated, Any, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import StreamingResponse
 from psycopg import Connection
 from pydantic import BaseModel, Field
 
-from app.api.security import CurrentUser
+from app.api.security import CurrentUser, User
 from app.db import transaction
-from app.llm.chat import answer_question
+from app.llm.chat import stream_answer
 from app.llm.gemini import ModelUnavailableError
 from app.policies.library import clauses_for
 from app.rules.rulesets import uses_network
@@ -29,6 +32,7 @@ UPLOAD_FOLDER = "uploads"
 MAX_FILES = 40
 # Leaves most of the free model limit for reading claims.
 QUESTIONS_PER_MINUTE = 6
+BUSY = "The assistant is busy. Please try again shortly"
 
 
 class NewFile(BaseModel):
@@ -40,6 +44,10 @@ class NewClaim(BaseModel):
     claim_ref: str = Field(pattern=r"^[A-Za-z0-9_\-]{3,40}$")
     policy_number: str = Field(pattern=r"^[A-Za-z0-9]{5,20}$")
     network: bool | None = None
+    files: list[NewFile] = Field(min_length=1, max_length=MAX_FILES)
+
+
+class MoreFiles(BaseModel):
     files: list[NewFile] = Field(min_length=1, max_length=MAX_FILES)
 
 
@@ -250,15 +258,10 @@ def decide(claim_id: UUID, body: OfficerDecision, user: CurrentUser) -> dict[str
         claim = _claim_or_404(db, claim_id, lock=True)
         if claim["status"] not in ("ready", "decided"):
             raise HTTPException(409, "This claim is not ready for a decision")
-        if claim["status"] == "decided" and user.role != "lead":
-            last = db.execute(
-                "select decision from decisions where claim_id = %s"
-                " order by created_at desc limit 1",
-                (claim_id,),
-            ).fetchone()
-            # A claim sent for investigation still needs its final decision.
-            if last and last["decision"] != "query":
-                raise HTTPException(403, "Only a team lead can change a saved decision")
+        # A claim sent for investigation still needs its final decision.
+        is_closed = claim["status"] == "decided" and _last_decision(db, claim_id) != "query"
+        if is_closed and user.role != "lead":
+            raise HTTPException(403, "Only a team lead can change a saved decision")
         current = db.execute(
             "select id, result from adjudications where claim_id = %s and is_current", (claim_id,)
         ).fetchone()
@@ -329,30 +332,66 @@ def retry(claim_id: UUID, user: CurrentUser) -> dict[str, str]:
         claim = _claim_or_404(db, claim_id, lock=True)
         if claim["status"] == "decided":
             raise HTTPException(409, "This claim is already decided")
-        files = db.execute(
-            "select file_name as name, source_url as url, storage_path as path from documents"
-            " where claim_id = %s order by position",
-            (claim_id,),
-        ).fetchall()
-        pipeline.submit_claim(
-            db,
-            claim_ref=claim["claim_ref"],
-            policy_number=claim["policy_number"],
-            source=claim["source"],
-            files=files,
-            network=claim["network"],
-            actor=user.email,
-        )
-        db.execute(
-            "update claims set network_source = %s where id = %s",
-            (claim["network_source"], claim_id),
-        )
+        _process_again(db, claim, [], user)
     jobs.wake_workers(2)
     return {"id": str(claim_id)}
 
 
+@router.post("/{claim_id}/files", status_code=202)
+def add_files(claim_id: UUID, body: MoreFiles, user: CurrentUser) -> dict[str, str]:
+    """Add documents that were missing and process the claim again."""
+    with transaction() as db:
+        claim = _claim_or_404(db, claim_id, lock=True)
+        if claim["status"] == "decided":
+            if _last_decision(db, claim_id) != "query":
+                raise HTTPException(409, "This claim is already decided")
+            # The missing papers have arrived, so the claim is open again.
+            db.execute("update claims set status = 'ready' where id = %s", (claim_id,))
+        added = [file.model_dump() for file in body.files]
+        _process_again(db, claim, added, user)
+        names = [file.name for file in body.files]
+        audit.record(db, "files_added", claim_id=claim_id, actor=user.email, files=names)
+    jobs.wake_workers(2)
+    return {"id": str(claim_id)}
+
+
+def _last_decision(db: Connection, claim_id: UUID) -> str | None:
+    row = db.execute(
+        "select decision from decisions where claim_id = %s order by created_at desc limit 1",
+        (claim_id,),
+    ).fetchone()
+    return row["decision"] if row else None
+
+
+def _process_again(
+    db: Connection, claim: dict[str, Any], added: list[dict[str, str]], user: User
+) -> None:
+    """Queue a claim again with its saved files and any new ones."""
+    files = db.execute(
+        "select file_name as name, source_url as url, storage_path as path from documents"
+        " where claim_id = %s order by position",
+        (claim["id"],),
+    ).fetchall()
+    if len(files) + len(added) > MAX_FILES:
+        raise HTTPException(422, f"A claim can have up to {MAX_FILES} files")
+    pipeline.submit_claim(
+        db,
+        claim_ref=claim["claim_ref"],
+        policy_number=claim["policy_number"],
+        source=claim["source"],
+        files=[*files, *added],
+        network=claim["network"],
+        actor=user.email,
+    )
+    db.execute(
+        "update claims set network_source = %s where id = %s",
+        (claim["network_source"], claim["id"]),
+    )
+
+
 @router.post("/{claim_id}/chat")
-def chat(claim_id: UUID, body: Question, user: CurrentUser) -> dict[str, Any]:
+def chat(claim_id: UUID, body: Question, user: CurrentUser) -> StreamingResponse:
+    """Send the answer in parts, one JSON object on each line."""
     detail = _load_detail(claim_id)
     if not detail["adjudication"]:
         raise HTTPException(409, "This claim is still being processed")
@@ -375,6 +414,7 @@ def chat(claim_id: UUID, body: Question, user: CurrentUser) -> dict[str, Any]:
     ]
     context = json.dumps(
         {
+            "documents_found": sorted({page["type"] for page in pages}),
             "pages": pages,
             "policy": detail["policy"],
             "decision": detail["adjudication"]["result"],
@@ -383,23 +423,38 @@ def chat(claim_id: UUID, body: Question, user: CurrentUser) -> dict[str, Any]:
         },
         default=str,
     )
+    page_ids = {page["page_id"] for page in pages}
+    parts = stream_answer(body.question, context, page_ids, set(detail["clauses"]), str(claim_id))
     try:
-        reply = answer_question(
-            body.question,
-            context,
-            {page["page_id"] for page in pages},
-            set(detail["clauses"]),
-            str(claim_id),
-        )
+        # Waiting for the first part lets a busy model still return a normal error.
+        first = next(parts)
     except ModelUnavailableError as error:
-        raise HTTPException(503, "The assistant is busy. Please try again shortly") from error
+        raise HTTPException(503, BUSY) from error
+    lines = _answer_lines(claim_id, body.question, user, first, parts)
+    return StreamingResponse(lines, media_type="application/x-ndjson")
+
+
+def _answer_lines(
+    claim_id: UUID,
+    question: str,
+    user: User,
+    first: dict[str, Any],
+    parts: Iterator[dict[str, Any]],
+) -> Iterator[str]:
+    answer = ""
+    try:
+        for part in chain([first], parts):
+            answer += part.get("text", "")
+            yield json.dumps(part) + "\n"
+    except ModelUnavailableError:
+        yield json.dumps({"error": BUSY}) + "\n"
+        return
     with transaction() as db:
         audit.record(
             db,
             "question_asked",
             claim_id=claim_id,
             actor=user.email,
-            question=body.question,
-            answer=reply["answer"],
+            question=question,
+            answer=answer,
         )
-    return reply

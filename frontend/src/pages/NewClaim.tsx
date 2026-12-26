@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, ApiError, uploadFiles } from "../api";
+import { api, ApiError, MAX_FILE_SIZE, uploadFiles } from "../api";
 import { ErrorNote } from "../components/Badges";
 
-const MAX_SIZE = 25 * 1024 * 1024;
 const MAX_FILES = 40;
 
 const size = (bytes: number) =>
@@ -22,8 +21,8 @@ export function NewClaim() {
   const addFiles = (list: FileList | null) => {
     const isSame = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
     const added = Array.from(list ?? []).filter((file) => !files.some((other) => isSame(file, other)));
-    const tooLarge = added.find((file) => file.size > MAX_SIZE);
-    const all = [...files, ...added.filter((file) => file.size <= MAX_SIZE)];
+    const tooLarge = added.find((file) => file.size > MAX_FILE_SIZE);
+    const all = [...files, ...added.filter((file) => file.size <= MAX_FILE_SIZE)];
     setError(
       tooLarge
         ? `${tooLarge.name} is larger than 25 MB`
@@ -61,7 +60,7 @@ export function NewClaim() {
   return (
     <form className="panel narrow" onSubmit={submit}>
       <h1>New claim</h1>
-      <p className="muted">The documents are read automatically. You then review the recommended decision.</p>
+      <p className="muted">Add at least the hospital bill and discharge summary. They are read automatically, then you review the decision.</p>
       <div className="pair">
         <label>
           Claim number

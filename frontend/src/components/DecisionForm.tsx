@@ -54,7 +54,9 @@ export function DecisionForm({ detail, onDone }: Props) {
             {busy
               ? "Saving"
               : result.decision === "query"
-                ? "Send for investigation"
+                ? detail.adjudication!.signals.length > 0
+                  ? "Send for investigation"
+                  : "Ask for more information"
                 : `Accept: ${DECISIONS[result.decision]} ${money(result.payable_amount)}`}
           </button>
         )}

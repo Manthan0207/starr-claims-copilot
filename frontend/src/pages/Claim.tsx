@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, uploadFiles } from "../api";
 import { ClaimType, DecisionBadge, ErrorNote, FlagBadges } from "../components/Badges";
 import { Chat } from "../components/Chat";
 import { DecisionForm } from "../components/DecisionForm";
@@ -49,6 +49,7 @@ function ClaimView({ id, user }: { id: string; user: User }) {
   const [pageId, setPageId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [actionError, setActionError] = useState("");
+  const [adding, setAdding] = useState(false);
   const navigate = useNavigate();
 
   const openNext = async () => {
@@ -89,6 +90,19 @@ function ClaimView({ id, user }: { id: string; user: User }) {
     }
   };
 
+  const addFiles = async (files: File[]) => {
+    setAdding(true);
+    setActionError("");
+    try {
+      await act("/files", "POST", { files: await uploadFiles(files) });
+    } catch (caught) {
+      setActionError((caught as ApiError).message);
+    } finally {
+      setAdding(false);
+    }
+  };
+  const canAddFiles = !working && (claim.status !== "decided" || data.decisions[0]?.decision === "query");
+
   return (
     <>
       <div className="heading">
@@ -103,6 +117,23 @@ function ClaimView({ id, user }: { id: string; user: User }) {
           </p>
         </div>
         <div className="actions">
+          {canAddFiles && (
+            <label className="button add-files">
+              {adding ? "Uploading" : "Add files"}
+              <input
+                type="file"
+                multiple
+                className="hidden-input"
+                accept="application/pdf,image/*"
+                disabled={adding}
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  if (files.length) void addFiles(files);
+                }}
+              />
+            </label>
+          )}
           {!working && claim.status !== "decided" && (
             <button onClick={() => act("/retry", "POST")}>Process again</button>
           )}

@@ -39,6 +39,16 @@ Dotted lines to the model are optional. With no model key, claims are still read
 7. **Decide.** The officer accepts or overrides with a reason.
 8. **Send to the core** through an outbox, then read the claim back and compare.
 
+### When a document is missing
+
+| Missing | Result |
+|---|---|
+| Hospital bill | `query`, payable 0. There is nothing to calculate |
+| Discharge summary | `query`. The amount is calculated and shown, but not approved, because the diagnosis and waiting periods cannot be checked |
+| Member ID card or prescription | Decided as usual, with a note to the officer |
+
+The officer can add the missing file to the same claim. Files that were already read come from the cache, and the result is calculated again.
+
 ## What is kept out of the language model
 
 | Task | Done by | Why |
@@ -158,7 +168,7 @@ The policy wordings and the gold set do not settle these points. Starr should co
 ## Security
 
 - Passwords are hashed and sessions are signed. Ten wrong passwords block that login for 15 minutes from the same address.
-- Only a lead can change a saved decision, except for a claim sent for investigation, which any officer can close.
+- Only a lead can change a saved decision, except for a claim marked `query`, which any officer can close.
 - The test hook has no login, because its format is fixed. It is off unless `ENABLE_EVAL_HOOK=true`, and it accepts a limited number of claims a day.
 - The hook cannot open or replace a claim that an officer uploaded, or replace one that is decided.
 - File links sent to the hook cannot reach private addresses. File size, picture size, claim size and download time are limited.

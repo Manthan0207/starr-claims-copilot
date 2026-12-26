@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { api, ApiError } from "../api";
+import { useEffect, useState, type FormEvent } from "react";
+import { ApiError, apiStream } from "../api";
 import { DOCUMENTS } from "../format";
 import type { ClaimPage } from "../types";
 import { ErrorNote } from "./Badges";
@@ -11,6 +11,13 @@ interface Reply {
   clauses: string[];
 }
 
+interface Part {
+  text?: string;
+  page_ids?: string[];
+  clauses?: string[];
+  error?: string;
+}
+
 interface Props {
   claimId: string;
   pages: ClaimPage[];
@@ -19,6 +26,17 @@ interface Props {
 
 const EXAMPLES = ["Why was the room rent reduced?", "Do all documents show the same patient?"];
 
+/** Show new text a few letters at a time, because it arrives in large pieces. */
+function Typed({ text }: { text: string }) {
+  const [length, setLength] = useState(0);
+  useEffect(() => {
+    if (length >= text.length) return;
+    const timer = setTimeout(() => setLength(length + Math.max(2, Math.ceil((text.length - length) / 25))), 20);
+    return () => clearTimeout(timer);
+  }, [length, text]);
+  return <p>{text ? text.slice(0, length) : <span className="muted">Reading the claim</span>}</p>;
+}
+
 export function Chat({ claimId, pages, onShowPage }: Props) {
   const [replies, setReplies] = useState<Reply[]>([]);
   const [question, setQuestion] = useState("");
@@ -26,16 +44,24 @@ export function Chat({ claimId, pages, onShowPage }: Props) {
   const [error, setError] = useState("");
 
   const ask = async (text: string) => {
+    const reply: Reply = { question: text, answer: "", page_ids: [], clauses: [] };
+    const earlier = replies;
+    const show = () => setReplies([...earlier, { ...reply }]);
     setBusy(true);
     setError("");
+    setQuestion("");
+    show();
     try {
-      const reply = await api<Omit<Reply, "question">>(`/claims/${claimId}/chat`, {
-        method: "POST",
-        body: { question: text },
+      await apiStream<Part>(`/claims/${claimId}/chat`, { question: text }, (part) => {
+        if (part.error) throw new ApiError(503, part.error);
+        reply.answer += part.text ?? "";
+        reply.page_ids = part.page_ids ?? reply.page_ids;
+        reply.clauses = part.clauses ?? reply.clauses;
+        show();
       });
-      setReplies((current) => [...current, { question: text, ...reply }]);
-      setQuestion("");
     } catch (caught) {
+      setReplies(earlier);
+      setQuestion(text);
       setError((caught as ApiError).message);
     } finally {
       setBusy(false);
@@ -50,11 +76,11 @@ export function Chat({ claimId, pages, onShowPage }: Props) {
   return (
     <div className="chat">
       <p className="muted">Answers use only this claim's documents and policy. They never change an amount.</p>
-      <div aria-live="polite">
+      <div aria-live="polite" aria-busy={busy}>
         {replies.map((reply, index) => (
           <article key={index}>
             <h4>{reply.question}</h4>
-            <p>{reply.answer}</p>
+            <Typed text={reply.answer} />
             <div className="badges">
               {reply.page_ids.map((id) => {
                 const page = pages.find((item) => item.id === id);

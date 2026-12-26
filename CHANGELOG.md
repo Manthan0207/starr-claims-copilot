@@ -1,5 +1,15 @@
 # Changelog
 
+## Missing documents and streamed answers
+
+**Shipped:** 26 December 2026.
+
+- Files can be added to a claim after it was submitted
+- A claim without a hospital bill says so, and asks for the bill
+- A claim without a discharge summary is no longer approved. It goes to `query`
+- A missing ID card or prescription is shown as a note
+- Chat answers appear while they are being written, and use the reason for the decision
+
 ## 2027.1 rules: day-care claims and non-network co-pay
 
 **Shipped:** 26 December 2026. **Applies to:** admissions on or after 1 January 2027.
