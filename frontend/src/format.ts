@@ -1,8 +1,10 @@
 const rupee = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
+const dateOnly = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
 
 export const money = (value: number | null | undefined) => (value == null ? "–" : rupee.format(value));
 export const when = (value: string | null | undefined) => (value ? dateTime.format(new Date(value)) : "–");
+export const day = (value: string | null | undefined) => (value ? dateOnly.format(new Date(value)) : "–");
 
 export function words(value: string): string {
   const text = value.replace(/_/g, " ");

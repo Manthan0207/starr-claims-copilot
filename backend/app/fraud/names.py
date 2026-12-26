@@ -11,7 +11,9 @@ _TITLES = re.compile(r"^(mr|mrs|ms|miss|dr|smt|shri|sri|master|baby)[.\s]+", re.
 
 def _key(name: str) -> str:
     name = _TITLES.sub("", name.strip())
-    return re.sub(r"[^a-z0-9]", "", name.lower()).translate(_CONFUSED)
+    letters = re.sub(r"[^a-z0-9]", "", name.lower())
+    # OCR often reads "rn" as "m" and "vv" as "w".
+    return letters.replace("rn", "m").replace("vv", "w").translate(_CONFUSED)
 
 
 def same_person(first: str, second: str, *, loose: bool = False) -> bool:

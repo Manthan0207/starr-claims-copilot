@@ -1,5 +1,5 @@
 import { DecisionBadge, ErrorNote } from "../components/Badges";
-import { money, when, words } from "../format";
+import { day, money, words } from "../format";
 import { useData } from "../hooks";
 import type { Decision } from "../types";
 
@@ -53,7 +53,7 @@ export function Evals() {
     <>
       <h1>Accuracy</h1>
       <p className="muted">
-        Run on {when(data.date)}. The known claims were also used while building, so new claims may score lower.
+        Run on {day(data.date)}. The known claims were also used while building, so new claims may score lower.
       </p>
       <div className="grid">
         <section className="panel">

@@ -85,6 +85,7 @@ def test_bill_keys_survive_a_changed_number():
         ("Mrs. Asha Rao", "Asha Rao", True),
         ("Rekha Rao", "Rekha Bhatt", False),
         ("Arvind Rao", "Arvind Das", False),
+        ("Rekha Kulkami", "Rekha Kulkarni", True),
         ("Anita Joshi", "Sunita Joshi", False),
     ],
 )
