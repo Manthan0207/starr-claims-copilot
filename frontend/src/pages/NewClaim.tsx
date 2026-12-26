@@ -13,6 +13,9 @@ const NEEDED = [
   ["Prescription", "Supports the treatment"],
 ] as const;
 
+/** Copied numbers often bring spaces and long dashes with them. */
+const cleanNumber = (text: string) => text.replace(/[\s\u200b\ufeff]/g, "").replace(/[\u2010-\u2015\u2212]/g, "-");
+
 const size = (bytes: number) =>
   bytes < 1_000_000 ? `${Math.ceil(bytes / 1000)} KB` : `${(bytes / 1_000_000).toFixed(1)} MB`;
 
@@ -52,8 +55,8 @@ export function NewClaim() {
       const { id } = await api<{ id: string }>("/claims", {
         method: "POST",
         body: {
-          claim_ref: claimRef.trim(),
-          policy_number: policy.trim(),
+          claim_ref: claimRef,
+          policy_number: policy,
           network: network === "unknown" ? null : network === "yes",
           files: saved,
         },
@@ -78,7 +81,7 @@ export function NewClaim() {
               Claim number
               <input
                 value={claimRef}
-                onChange={(e) => setClaimRef(e.target.value)}
+                onChange={(e) => setClaimRef(cleanNumber(e.target.value))}
                 pattern="[A-Za-z0-9_\-]{3,40}"
                 title="3 to 40 letters, numbers, hyphens or underscores"
                 required
@@ -86,7 +89,13 @@ export function NewClaim() {
             </label>
             <label>
               Policy number
-              <input value={policy} onChange={(e) => setPolicy(e.target.value)} pattern="[A-Za-z0-9]{5,20}" required />
+              <input
+                value={policy}
+                onChange={(e) => setPolicy(cleanNumber(e.target.value))}
+                pattern="[A-Za-z0-9]{5,20}"
+                title="5 to 20 letters and numbers"
+                required
+              />
             </label>
           </div>
           <label>
