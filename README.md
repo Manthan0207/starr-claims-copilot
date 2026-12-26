@@ -204,16 +204,7 @@ frontend/src             Officer workbench
 
 **Building it**
 
-I built this with Claude Code as my coding assistant. I directed the work and tested the result; it wrote the code, tests and documents from the brief and my instructions.
-
-| Part | What I did | What Claude Code did |
-|---|---|---|
-| Planning | Set the goals, the coding standards and the free-services-only limit; chose the hosting | Proposed the architecture and the step-by-step plan |
-| Building | Set up the repository, database and API keys; asked for changes as the app grew | Wrote the code, tests and documents |
-| Testing | Tried new claims by hand, including one with missing files | Wrote the automated tests and the 14 new claims for the rule change |
-| Improving | Asked for streamed chat answers, paging, loading indicators and a clearer design; found the claim number field problem | Made the changes and fixed the problems |
-| Security | Asked for repeated security and speed checks | Reviewed the code and fixed what it found |
-| Release | Deployed the app on Vercel | Checked the live site |
+I set the goals and limits, chose the hosting, tested the app by hand, and decided what to improve in the design, speed and security. Claude Code helped with the plan and wrote the code, UI, tests and documents under my direction.
 
 **Inside the product**
 
