@@ -4,6 +4,7 @@ Run from the backend folder: uv run python -m app.setup --pack
 """
 
 import argparse
+import os
 import threading
 
 from app.api.security import hash_password
@@ -11,20 +12,23 @@ from app.db import migrate, transaction
 from app.services import pipeline
 from app.services.storage import SupabaseStorage, get_storage
 
-DEMO_PASSWORD = "starr-demo-2027"
+DEFAULT_PASSWORD = "starr-demo-2027"
 DEMO_USERS = (
     ("officer@starr.example", "Claims Officer", "officer"),
     ("lead@starr.example", "Team Lead", "lead"),
 )
 
 
-def create_users(password: str) -> None:
+def create_users(password: str | None) -> None:
+    """Create the test logins. Existing passwords change only when a new one is given."""
+    password_hash = hash_password(password or os.getenv("DEMO_PASSWORD") or DEFAULT_PASSWORD)
     with transaction() as db:
         for email, name, role in DEMO_USERS:
             db.execute(
                 "insert into users (email, name, role, password_hash) values (%s, %s, %s, %s)"
-                " on conflict (email) do update set password_hash = excluded.password_hash",
-                (email, name, role, hash_password(password)),
+                " on conflict (email) do update set password_hash ="
+                "   case when %s then excluded.password_hash else users.password_hash end",
+                (email, name, role, password_hash, password is not None),
             )
 
 
@@ -73,7 +77,7 @@ def process_queue(workers: int) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--password", default=DEMO_PASSWORD, help="password for the test logins")
+    parser.add_argument("--password", help="set a new password for the test logins")
     parser.add_argument("--pack", action="store_true", help="load the client's 60 sample claims")
     parser.add_argument("--workers", type=int, default=3)
     options = parser.parse_args()

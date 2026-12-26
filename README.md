@@ -42,7 +42,7 @@ Run with `uv run python -m evals.run`. The full report, with every case, is in [
 
 ### Change request, before and after
 
-14 new claims of our own: day-care, non-network, both together, and the 31 December cut-off. The expected amounts were worked out by hand from the client's text. "Before" runs the same claims with the 2026 rules.
+14 new claims of our own: day-care, non-network, both together, and the 31 December cut-off. The expected amounts were worked out step by step from the client's text, without using the rules engine. "Before" runs the same claims with the 2026 rules.
 
 | | Before (2026.1) | After (2027.1) |
 |---|---|---|
@@ -68,7 +68,7 @@ Run with `uv run python -m evals.run`. The full report, with every case, is in [
 
 | | Result |
 |---|---|
-| Reading all pages of a claim, times added up | 37 s median, 51 s longest, on a laptop reading 4 pages at once |
+| Reading all pages of a claim, times added up | 29 s median, 40 s longest, on a laptop reading 4 pages at once |
 | Rules and fraud checks | Under 1 ms |
 | Reading cost | ₹0 for clear pages: OCR runs on our own server |
 | Model cost | About ₹0.14 a claim at paid prices, mostly clause explanations. Measured on 34 claims, at ₹90 to the dollar. The demo uses the free tier |
@@ -168,7 +168,7 @@ frontend/src             Officer workbench
 
 - OCR rules were built on the layouts in the sample pack. A very different hospital layout may need the model or an officer.
 - Real handwriting has not been measured. The handwritten samples in the pack use a handwriting font.
-- The hospital network list is not connected. The officer sets the status when a claim does not include it.
+- Starr's hospital network list is not connected. When a claim does not include the status, the officer sets it once and the app remembers it for that hospital.
 - The model's free tier allows a limited number of calls a minute. When it is reached, claims still finish; the officer sees rule-based clause text and the model explanation follows later.
 - The demo uses Google's Gemini free tier, which is suitable only for made-up data. See [data residency](docs/ROLLOUT.md#data-residency).
 
@@ -181,8 +181,9 @@ AI was used heavily, both to build this project and inside it.
 | Work | Tool | Use |
 |---|---|---|
 | Planning, code, tests, documents | Claude Code (Claude Opus) | Wrote most of the code, tests and documents from the brief and my instructions |
-| Checking the rules | Claude Code | Compared the policy wordings with the 20 known claims to settle rounding and the approve limit |
-| Expected amounts in the 14 new claims | Claude Code | Worked out from the client's text, separately from the rules engine |
+| Checking the rules | Claude Code | Compared the policy wordings with the 20 known claims. This settled the rounding; the approve limit is still an assumption |
+| Reviews | Claude Code | Separate reviews of the code and of the rules, including a second calculator written only from the policy documents |
+| Expected amounts in the 14 new claims | Claude Code | Worked out from the client's text, without the rules engine |
 
 **Inside the product**
 

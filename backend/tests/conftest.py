@@ -4,7 +4,7 @@ import os
 
 os.environ.update(
     DATABASE_URL="postgresql://unused",
-    APP_SECRET="test-secret",
+    APP_SECRET="only-for-tests-0123456789-abcdefgh",
     ENABLE_EVAL_HOOK="true",
     WORKER_MODE="none",
     STORAGE_BACKEND="local",
@@ -49,6 +49,6 @@ def db(_database):
     with database.transaction() as connection:
         connection.execute(
             "truncate users, claims, page_cache, policies, core_sessions, jobs, step_timings,"
-            " llm_calls cascade"
+            " llm_calls, hospitals, login_failures cascade"
         )
     return database.transaction

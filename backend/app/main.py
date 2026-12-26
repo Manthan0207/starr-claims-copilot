@@ -14,11 +14,13 @@ from starlette.types import Scope
 from app.api import auth, claims, eval_hook, internal, reports
 from app.config import ROOT, get_settings
 from app.services import jobs, pipeline
+from app.services.core_link import requeue_unsent
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
+RESEND_SECONDS = 3600
 WEB_FOLDER = ROOT / "frontend" / "dist"
 
 
@@ -43,6 +45,16 @@ class Website(StaticFiles):
             return await super().get_response("index.html", scope)
 
 
+def _resend_loop(stop: threading.Event) -> None:
+    """Do the daily job of the hosted version on a normal server."""
+    while not stop.wait(RESEND_SECONDS):
+        try:
+            if requeue_unsent():
+                jobs.wake_workers()
+        except Exception:
+            logger.exception("Resend error")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
@@ -50,6 +62,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     if settings.worker_mode == "thread":
         for _ in range(settings.worker_threads):
             threading.Thread(target=_worker_loop, args=(stop,), daemon=True).start()
+        threading.Thread(target=_resend_loop, args=(stop,), daemon=True).start()
     yield
     stop.set()
 

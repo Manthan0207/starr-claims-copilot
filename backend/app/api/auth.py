@@ -8,11 +8,15 @@ from app.api.security import (
     User,
     check_password,
     create_session,
+    hash_password,
 )
 from app.db import transaction
 from app.services import audit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+MAX_FAILURES = 10
+_NO_USER = hash_password("no such user")
 
 
 class Login(BaseModel):
@@ -22,13 +26,28 @@ class Login(BaseModel):
 
 @router.post("/login")
 def login(body: Login, request: Request, response: Response) -> User:
+    email = body.email.strip().lower()
+    address = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    who = f"{email}|{address or (request.client.host if request.client else '')}"[:300]
     with transaction() as db:
-        row = db.execute(
-            "select * from users where email = %s", (body.email.strip().lower(),)
+        failures = db.execute(
+            "select count(*) as n from login_failures where who = %s"
+            " and failed_at > now() - interval '15 minutes'",
+            (who,),
         ).fetchone()
-        if row is None or not check_password(body.password, row["password_hash"]):
-            raise HTTPException(401, "Wrong email or password")
-        audit.record(db, "logged_in", claim_id=None, actor=row["email"])
+        row = db.execute("select * from users where email = %s", (email,)).fetchone()
+    if failures["n"] >= MAX_FAILURES:
+        raise HTTPException(429, "Too many wrong passwords. Please try again in 15 minutes")
+    # Unknown emails take the same time as known ones.
+    is_correct = check_password(body.password, row["password_hash"] if row else _NO_USER)
+    with transaction() as db:
+        if row is None or not is_correct:
+            db.execute("insert into login_failures (who) values (%s)", (who,))
+        else:
+            db.execute("delete from login_failures where who = %s", (who,))
+            audit.record(db, "logged_in", claim_id=None, actor=row["email"])
+    if row is None or not is_correct:
+        raise HTTPException(401, "Wrong email or password")
     secure = request.headers.get("x-forwarded-proto", request.url.scheme) == "https"
     response.set_cookie(
         COOKIE,

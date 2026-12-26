@@ -5,7 +5,7 @@ from urllib.parse import unquote, urlsplit
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.config import get_settings
 from app.db import transaction
@@ -15,10 +15,13 @@ from app.services.serialise import plain
 router = APIRouter(prefix="/api/eval", tags=["evaluation"])
 
 
+HOOK = "evaluation hook"
+
+
 class HookClaim(BaseModel):
-    claim_id: str = Field(min_length=1, max_length=100)
-    policy_number: str = Field(min_length=1, max_length=40)
-    files: list[HttpUrl] = Field(min_length=1, max_length=40)
+    claim_id: str = Field(min_length=1, max_length=100, pattern=r"^[^\x00]+$")
+    policy_number: str = Field(min_length=1, max_length=40, pattern=r"^[^\x00]+$")
+    files: list[AnyHttpUrl] = Field(min_length=1, max_length=40)
     network: bool | None = None
 
 
@@ -34,12 +37,20 @@ def _base_url(request: Request) -> str:
 def submit(body: HookClaim, request: Request) -> dict[str, str]:
     files = [
         {
-            "name": unquote(urlsplit(str(url)).path).rsplit("/", 1)[-1][:200] or "file",
+            "name": unquote(urlsplit(str(url)).path).replace("\0", "").rsplit("/", 1)[-1][:200]
+            or "file",
             "url": str(url),
         }
         for url in body.files
     ]
     with transaction() as db:
+        today = db.execute(
+            "select count(*) as n from audit_log where action = 'claim_received'"
+            " and actor = %s and created_at > now() - interval '1 day'",
+            (HOOK,),
+        ).fetchone()
+        if today["n"] >= get_settings().eval_hook_daily_limit:
+            raise HTTPException(429, "Daily limit reached. Please try again tomorrow")
         claim_id = pipeline.submit_claim(
             db,
             claim_ref=body.claim_id,
@@ -47,6 +58,7 @@ def submit(body: HookClaim, request: Request) -> dict[str, str]:
             source="hook",
             files=files,
             network=body.network,
+            actor=HOOK,
         )
     jobs.wake_workers(3)
     return {"status_url": f"{_base_url(request)}/api/eval/claims/{claim_id}"}

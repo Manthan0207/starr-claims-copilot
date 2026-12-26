@@ -8,6 +8,7 @@ from pathlib import Path
 _ISO = re.compile(r"(20\d\d|19\d\d)\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})")
 _DAY_FIRST = re.compile(r"\b(\d{1,2})\s*[-./]\s*(\d{1,2})\s*[-./]\s*((?:19|20)\d\d)")
 _MONTH_NAME = re.compile(r"\b(\d{1,2})[\s\-./]*([A-Za-z]{3})[a-z]*[\s\-.,/]*((?:19|20)\d\d)")
+_MONTH_FIRST = re.compile(r"\b([A-Za-z]{3})[a-z]*[\s\-./]*(\d{1,2})\s*,\s*((?:19|20)\d\d)")
 _AMOUNT = re.compile(r"^(?:rs\.?|inr|\u20b9)?\s*(\d[\d,.\s]*)$", re.IGNORECASE)
 
 # Known diagnoses with their ICD codes, used to repair joined or misread words.
@@ -40,8 +41,12 @@ def find_date(text: str) -> date | None:
     if match := _DAY_FIRST.search(text):
         day, month, year = map(int, match.groups())
         return _make_date(year, month, day)
-    if match := _MONTH_NAME.search(text):
-        day, name, year = match.groups()
+    month_name, month_first = _MONTH_NAME.search(text), _MONTH_FIRST.search(text)
+    if month_name or month_first:
+        if month_name:
+            day, name, year = month_name.groups()
+        else:
+            name, day, year = month_first.groups()
         try:
             month = datetime.strptime(name.title(), "%b").month
         except ValueError:
@@ -105,6 +110,8 @@ def clean_diagnosis(raw: str) -> tuple[str, str]:
         name = raw[: code_match.start()]
     else:
         name = re.sub(r"\(.*$", "", raw)
+    # OCR also drops the spaces around numbers, as in "Type2diabetes".
+    name = re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z]{3})", " ", name)
     name = split_words(name).strip(" .,(")
     known = DIAGNOSES.get(code[:3]) if code else None
     squashed = re.sub(r"[^a-z]", "", name.lower())

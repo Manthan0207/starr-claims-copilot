@@ -55,7 +55,7 @@ Safeguards around the model:
 
 - **Quotes are checked word for word** against the policy text. A quote that does not match is dropped, and the clause text chosen by the rules engine is shown instead.
 - Page and clause references in chat answers are dropped if they do not exist in that claim.
-- Document text is passed as data, with an instruction to ignore any commands inside it. Even if that failed, the model has no way to write an amount or a decision. It could still misread a page, which is why the officer sees which reader was used and can open the page.
+- Document text is passed as data, with an instruction to ignore any commands inside it. Even if that failed, the model cannot set a payable amount or a decision. It can still misread a bill line on a page that OCR could not read, and that line feeds the calculation. The bill total is checked again, and the officer sees which reader was used and can open the page.
 
 ## How an officer can trust a number
 
@@ -80,7 +80,8 @@ Safeguards around the model:
 | `jobs` | Durable work queue: attempts, lock time, priority |
 | `step_timings`, `llm_calls` | Time per step; model tokens and cost |
 | `audit_log` | Every automated and human action. A database trigger blocks edits and deletes |
-| `users` | Logins and roles |
+| `hospitals` | Network status of each hospital, as set by an officer |
+| `users`, `login_failures` | Logins and roles; recent wrong passwords |
 
 ```mermaid
 erDiagram
@@ -113,15 +114,16 @@ The gold set gives the same results with the 2026.1 rules alone and with both ve
 
 - **Sessions.** One session is shared through the database. It is renewed before the 5 minute and 25 call limits, and again if the core says it has expired.
 - **Retries.** Busy replies, timeouts and broken XML are retried with growing waits. Real errors such as an unknown policy are not retried.
-- **Idempotency.** The request id is created with the decision and stored in the same transaction. A repeated send uses the same id, so the core cannot record it twice.
-- **Reconciliation.** After sending, the claim is read back. It is marked confirmed only if the reference and the amount match; otherwise it shows as a mismatch. On the hosted version, a daily job resends decisions that never got through.
+- **Idempotency.** The request id is created with the decision and stored in the same transaction. A repeated send uses the same id, so the core cannot record it twice. A decision replaced by a newer one is never sent late.
+- **Reconciliation.** After sending, the claim is read back. It is marked confirmed only if the reference and the amount match; otherwise it shows as a mismatch. Decisions that never got through are sent again, hourly on a normal server and daily on the hosted version.
 
 ## When something fails
 
 | Failure | Result |
 |---|---|
 | Worker stops halfway | The job's lock ends and another worker takes it. Pages already read are kept |
-| One file cannot be read | The other files are used, and the claim goes to an officer as `query` |
+| One file cannot be opened | The other files are used, and the claim goes to an officer as `query` |
+| A page is unclear or not recognised | The officer gets a note naming the problem. If the model was busy, the result is not saved for reuse, so processing again reads the page afresh |
 | Core system is down | Retried; if it stays down the claim is marked failed with a retry button. The policy is never guessed |
 | Policy not found | Sent to an officer as `query` with payable 0 |
 | Model is down or over its limit | OCR results and rule-based clause text are used |
@@ -141,15 +143,22 @@ The gold set gives the same results with the 2026.1 rules alone and with both ve
 
 The policy wordings and the gold set do not settle these points. Starr should confirm them.
 
+- Clause 6.1 depends on the age at admission. We work it out from the date of birth. When the core system's age gives a different co-pay, the officer sees a note.
 - `approve` is returned when only small non-payable items were removed and at least 95% of the bill is payable. The gold set approves at 98.5% and calls 90.9% partial.
 - A claim with both a fraud flag and a waiting period is returned as `query` with payable 0, so that it is investigated first.
 - When the discharge date is impossible, it is estimated from the billed room days. The printed date is kept and flagged.
+- The cataract sub-limit (4.3) is "per eye", so it is doubled when the documents say both eyes.
+- The sum insured limit (1.3) is applied before co-pay. Earlier claims in the same policy year are not deducted, because the core system does not provide them.
+- Before 2027, a stay under 24 hours is paid but marked for the officer. Clause 1.1 points to Annexure II, which we were not given.
+- Cosmetic treatment and self-inflicted injury (5.2) are rejected when the diagnosis or its code says so. Treatment outside India is left to the officer.
+- Clause 7.1 asks for documents within 30 days of discharge. The date of submission is not in the files, so this is not checked.
 - Each bill line is rounded to a rupee before adding, which is how the gold set behaves.
 
 ## Security
 
-- Passwords are hashed and sessions are signed. Only a lead can change a saved decision.
-- The test hook has no login, because its format is fixed. It is off unless `ENABLE_EVAL_HOOK=true`.
+- Passwords are hashed and sessions are signed. Ten wrong passwords block that login for 15 minutes from the same address.
+- Only a lead can change a saved decision, except for a claim sent for investigation, which any officer can close.
+- The test hook has no login, because its format is fixed. It is off unless `ENABLE_EVAL_HOOK=true`, and it accepts a limited number of claims a day.
 - File links sent to the hook cannot reach private addresses, and file size is limited.
 - File storage is private. The browser gets short-lived links.
 - Row level security is on for every table, so Supabase's public API cannot read them.

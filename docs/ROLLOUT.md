@@ -17,7 +17,7 @@ So the copilot prepares the claim and the officer decides. Nothing is paid witho
 1. Where do the 4 days go: waiting in a queue, reading, or waiting for the hospital? We can shorten only the first two.
 2. At what cut does `approve` become `partial`? We assumed 5%.
 3. If a claim has a fraud signal and a waiting period, should it be queried or rejected?
-4. Which system holds the hospital network list? Today the officer sets it when the claim does not include it.
+4. Which system holds the hospital network list? Until we connect it, an officer sets the status once and the app remembers it for that hospital.
 5. How large are the day-care, non-network and handwritten shares of the real volume?
 
 ## Pilot with 5 officers
@@ -53,7 +53,7 @@ A very low override rate is also a warning. It can mean officers accept results 
 |---|---|
 | Officers trust a wrong number | Each value links to its source, unclear pages are marked, and a lead reviews samples |
 | New hospital layouts are read badly | Totals are checked against the lines, problems go to an officer, and failures become new test cases |
-| A rule is understood wrongly | Rules are plain code with tests, and Starr's medical and claims team signs off the hand-calculated cases |
+| A rule is understood wrongly | Rules are plain code with tests, and Starr's medical and claims team signs off the test cases |
 | Policy changes in the middle of the year | Dated rule versions; old claims keep their rules |
 | Core system is slow or down | Shared session, retries, outbox and daily reconciliation |
 | Fraud flags upset honest members | A flag asks for a review and never rejects by itself |
@@ -71,7 +71,7 @@ This project was started after the change request arrived, so there was no live 
 1. `2027.1` is a separate version beside `2026.1`. Neither edits the other.
 2. The version is chosen by admission date, so a claim in the queue cannot change rules because of when it is processed.
 3. The 20 known claims give the same results with the old rules alone and with both versions in place.
-4. Added 14 cases with amounts worked out by hand, including 31 December and 1 January.
+4. Added 14 cases with amounts worked out separately from the engine, including 31 December and 1 January.
 5. The hook result gained only `claim_type`.
 6. For claims from 2027 with an unknown network status, the officer must set it before paying.
 

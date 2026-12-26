@@ -127,9 +127,8 @@ def assemble(readings: Sequence[PageReading], policy: Policy | None) -> Assemble
 
     if policy:
         fields["patient_name"] = _member_name(everything, policy, fields.get("patient_name"))
-    _repair_discharge_date(fields)
-
     lines = tuple(ClaimLine(item, bill.page_id) for bill in bills for item in bill.data.items)
+    _repair_discharge_date(fields, lines)
     totals = [t for bill in bills if (t := bill.data.number("total")) is not None]
     needed = ("patient_name", "admission_date", "discharge_date", "diagnosis")
     missing = [name for name in needed if name not in fields]
@@ -158,14 +157,18 @@ def _member_name(
     return Resolved(policy.member_name, None, None, 0.5, "Taken from the core system")
 
 
-def _repair_discharge_date(fields: dict[str, Resolved]) -> None:
+def _repair_discharge_date(fields: dict[str, Resolved], lines: Sequence[ClaimLine]) -> None:
     """Estimate the discharge date from billed room days when the printed one is impossible."""
     admitted, discharged = fields.get("admission_date"), fields.get("discharge_date")
-    days = fields.get("room_days")
-    if not (admitted and discharged and days) or discharged.value >= admitted.value:
+    if not (admitted and discharged and lines) or discharged.value >= admitted.value:
         return
-    estimate = date.fromisoformat(admitted.value) + timedelta(days=int(days.value))
-    note = f"Printed as {discharged.value}; estimated from {days.value} billed room day(s)"
+    room = fields.get("room_days")
+    if not room and any("room" in line.item.description.lower() for line in lines):
+        return
+    # A bill without a room means the patient left on the same day.
+    days = int(Decimal(room.value)) if room else 0
+    estimate = date.fromisoformat(admitted.value) + timedelta(days=days)
+    note = f"Printed as {discharged.value}; estimated from {days} billed room day(s)"
     fields["printed_discharge_date"] = discharged
     fields["discharge_date"] = Resolved(
         estimate.isoformat(), discharged.page_id, discharged.box, 0.5, note
@@ -180,6 +183,7 @@ def to_facts(claim: AssembledClaim, network: bool | None) -> ClaimFacts:
     discharge_date = date.fromisoformat(discharged) if discharged else None
     if not days and discharge_date:
         days = str(max((discharge_date - admitted).days, 1))
+    days = str(max(int(Decimal(days)), 1)) if days else None
     if not rate and days:
         room_lines = [line.item for line in claim.lines if "room" in line.item.description.lower()]
         rate = str(sum(i.amount for i in room_lines) / int(days)) if room_lines else None

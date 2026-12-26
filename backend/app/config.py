@@ -3,7 +3,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,8 +27,10 @@ class Settings(BaseSettings):
     core_username: str = "sandbox"
     core_password: SecretStr = SecretStr("")
 
-    app_secret: SecretStr
+    app_secret: SecretStr = Field(min_length=32)
     enable_eval_hook: bool = False
+    # Protects the free hosting limits, because the hook has no login.
+    eval_hook_daily_limit: int = 400
     # "thread" runs jobs in this process. "http" calls the worker URL, for serverless hosting.
     worker_mode: str = "thread"
     worker_threads: int = 2

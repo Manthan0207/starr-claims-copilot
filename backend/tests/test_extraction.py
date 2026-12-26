@@ -6,6 +6,7 @@ import pytest
 from app.extraction.models import DocType
 from app.extraction.parse import parse_page, problems
 from app.extraction.text import clean_diagnosis, find_amount, find_date, split_name, split_words
+from app.rules.categories import categorise, mentions_daycare
 from tests.helpers import bill_rows, discharge_rows, page
 
 
@@ -30,6 +31,19 @@ def test_discharge_summary_fields():
     assert "Day-care" in data.get("daycare_text")
 
 
+def test_daycare_split_over_two_lines_is_found():
+    rows = [
+        *discharge_rows(note="Patient was treated as a day"),
+        ("care admission and sent home.",),
+    ]
+    assert mentions_daycare(parse_page(page(rows)).get("daycare_text"))
+
+
+@pytest.mark.parametrize("note", ["One tablet a day. Care of the wound.", "Review after 7 days."])
+def test_other_uses_of_day_are_not_daycare(note):
+    assert parse_page(page(discharge_rows(note=note))).get("daycare_text") is None
+
+
 def test_bill_problems_ask_for_a_second_look():
     data = parse_page(page(bill_rows(total="95,250.00")))
     assert problems(data) == ["total differs from lines"]
@@ -42,6 +56,7 @@ def test_bill_problems_ask_for_a_second_look():
         ("2O26-11-O5", date(2026, 11, 5)),
         ("05/11/2026", date(2026, 11, 5)),
         ("5 Nov 2026", date(2026, 11, 5)),
+        ("Nov 5, 2026", date(2026, 11, 5)),
         ("2026-71-05", None),
         ("no date", None),
     ],
@@ -69,3 +84,12 @@ def test_joined_words_are_repaired():
     assert split_words("Openreductioninternalfixation") == "Open reduction internal fixation"
     assert split_words("Phacoemulsificationwith-lOL") == "Phacoemulsification with IOL"
     assert clean_diagnosis("Fractureofradius(S52.5)") == ("Fracture of radius", "S52.5")
+    assert clean_diagnosis("Type2diabetesmellitus(E11.9)")[0] == "Type 2 diabetes mellitus"
+
+
+@pytest.mark.parametrize(
+    ("description", "category"),
+    [("TV charges", "other"), ("RMO charges", "doctor_visit"), ("Nursingcharge", "nursing")],
+)
+def test_similar_bill_items_are_not_confused(description, category):
+    assert categorise(description) == category

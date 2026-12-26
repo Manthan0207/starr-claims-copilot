@@ -16,7 +16,7 @@ from app.llm.chat import answer_question
 from app.llm.gemini import ModelUnavailableError
 from app.policies.library import clauses_for
 from app.rules.rulesets import uses_network
-from app.services import audit, jobs, pipeline
+from app.services import audit, hospitals, jobs, pipeline
 from app.services.core_link import cached_policy
 from app.services.serialise import policy_to_json
 from app.services.storage import get_storage
@@ -212,6 +212,9 @@ def set_network(claim_id: UUID, body: NetworkChange, user: CurrentUser) -> None:
             "update claims set network = %s, network_source = 'officer' where id = %s",
             (body.network, claim_id),
         )
+        hospital = ((claim["record"] or {}).get("fields") or {}).get("hospital")
+        if hospital:
+            hospitals.remember(db, hospital["value"], body.network, user.email)
         audit.record(
             db,
             "network_set",
@@ -232,7 +235,14 @@ def decide(claim_id: UUID, body: OfficerDecision, user: CurrentUser) -> dict[str
         if claim["status"] not in ("ready", "decided"):
             raise HTTPException(409, "This claim is not ready for a decision")
         if claim["status"] == "decided" and user.role != "lead":
-            raise HTTPException(403, "Only a team lead can change a saved decision")
+            last = db.execute(
+                "select decision from decisions where claim_id = %s"
+                " order by created_at desc limit 1",
+                (claim_id,),
+            ).fetchone()
+            # A claim sent for investigation still needs its final decision.
+            if last and last["decision"] != "query":
+                raise HTTPException(403, "Only a team lead can change a saved decision")
         current = db.execute(
             "select id, result from adjudications where claim_id = %s and is_current", (claim_id,)
         ).fetchone()
@@ -284,7 +294,8 @@ def decide(claim_id: UUID, body: OfficerDecision, user: CurrentUser) -> dict[str
 
 
 def _check_decision(claim: dict[str, Any], result: dict[str, Any], body: OfficerDecision) -> None:
-    if body.payable_amount > result["total_billed"]:
+    # Lines are rounded to the rupee, so the recommendation can be slightly above the bill.
+    if body.payable_amount > max(result["total_billed"], result["payable_amount"]):
         raise HTTPException(422, "Payable amount cannot be more than the billed amount")
     if body.decision == "reject" and body.payable_amount != 0:
         raise HTTPException(422, "A rejected claim must have a payable amount of 0")
@@ -315,6 +326,10 @@ def retry(claim_id: UUID, user: CurrentUser) -> dict[str, str]:
             files=files,
             network=claim["network"],
             actor=user.email,
+        )
+        db.execute(
+            "update claims set network_source = %s where id = %s",
+            (claim["network_source"], claim_id),
         )
     jobs.wake_workers(2)
     return {"id": str(claim_id)}

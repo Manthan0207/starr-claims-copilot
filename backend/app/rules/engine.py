@@ -74,17 +74,26 @@ def waiting_period(policy: Policy, facts: ClaimFacts) -> tuple[str, str] | None:
     return None
 
 
+def not_covered(policy: Policy, facts: ClaimFacts) -> tuple[str, str, str] | None:
+    """Return the step, clause and reason when nothing can be paid."""
+    if waiting := waiting_period(policy, facts):
+        return "waiting_period", *waiting
+    if excluded := cat.excluded_treatment(facts.diagnosis, facts.procedure):
+        return "exclusion", "5.2", f"{excluded.capitalize()} is excluded"
+    return None
+
+
 def _line_result(
     description: str,
     billed: Decimal,
     room: RoomStay | None,
     limit: Decimal,
-    ratio: Decimal | None,
+    is_above_limit: bool,
 ) -> LineResult:
     category = cat.categorise(description)
     if category in cat.NON_PAYABLE:
         return LineResult(description, category, billed, 0, "Non-payable item", "5.1")
-    if ratio is not None and room is not None:
+    if is_above_limit and room is not None:
         if category == cat.ROOM:
             payable = rupees(min(billed, limit * room.days))
             reason = f"Room limit {money(limit)} per day for {room.days} day(s)"
@@ -94,7 +103,8 @@ def _line_result(
                 f"Reduced in the ratio {money(limit)} / {money(room.rate_per_day)}"
                 " because the room is above the limit"
             )
-            return LineResult(description, category, billed, rupees(billed * ratio), reason, "4.2")
+            payable = rupees(billed * limit / room.rate_per_day)
+            return LineResult(description, category, billed, payable, reason, "4.2")
     reason = "Payable in full"
     if category == cat.OTHER:
         reason = "Payable in full; item not in the standard list, please check"
@@ -126,11 +136,9 @@ def adjudicate(
     notes: list[str] = []
 
     limit = terms.daily_limit(policy.sum_insured, bool(facts.room and facts.room.is_icu))
-    ratio = None
-    if facts.room and not is_daycare and facts.room.rate_per_day > limit:
-        ratio = limit / facts.room.rate_per_day
+    is_above_limit = bool(facts.room and not is_daycare and facts.room.rate_per_day > limit)
     lines = tuple(
-        _line_result(line.description, line.amount, facts.room, limit, ratio)
+        _line_result(line.description, line.amount, facts.room, limit, is_above_limit)
         for line in facts.lines
     )
     payable = sum(line.payable for line in lines)
@@ -141,14 +149,21 @@ def adjudicate(
         payable = new_amount
 
     copay = 0
-    waiting = waiting_period(policy, facts)
-    if waiting:
-        clause, reason = waiting
-        apply("waiting_period", clause, 0, f"{reason} (clause {clause})")
+    blocked = not_covered(policy, facts)
+    if blocked:
+        code, clause, reason = blocked
+        apply(code, clause, 0, f"{reason} (clause {clause})")
     else:
-        if cat.is_cataract(facts.diagnosis, facts.procedure) and payable > terms.cataract_limit:
-            reason = f"Cataract sub-limit {money(terms.cataract_limit)} (clause 4.3)"
-            apply("cataract_limit", "4.3", terms.cataract_limit, reason)
+        # The limit is for each eye.
+        eyes = 2 if cat.treats_both_eyes(facts.diagnosis, facts.procedure) else 1
+        eye_limit = terms.cataract_limit * eyes
+        if cat.is_cataract(facts.diagnosis, facts.procedure) and payable > eye_limit:
+            apply(
+                "cataract_limit",
+                "4.3",
+                eye_limit,
+                f"Cataract sub-limit {money(eye_limit)} (clause 4.3)",
+            )
         if payable > policy.sum_insured:
             reason = f"Sum insured {money(policy.sum_insured)} (clause 1.3)"
             apply("sum_insured", "1.3", policy.sum_insured, reason)
@@ -172,6 +187,16 @@ def adjudicate(
         notes.append("Day-care claim: room limit and proportionate deduction do not apply")
         if not cat.is_listed_daycare_procedure(facts.diagnosis, facts.procedure):
             notes.append("Procedure is not on the day-care list, please check")
+    elif facts.discharge_date == facts.admission_date and not cat.is_listed_daycare_procedure(
+        facts.diagnosis, facts.procedure
+    ):
+        notes.append("Stay is under 24 hours (clause 1.1), please check that it is covered")
+    actual_age = age_on(policy.date_of_birth, facts.admission_date)
+    if terms.member_copay(actual_age) != terms.member_copay(policy.age):
+        notes.append(
+            f"Age at admission is {actual_age} but the core system shows {policy.age};"
+            " co-pay uses the age at admission (clause 6.1)"
+        )
     if rules.non_network_copay and facts.network is None:
         notes.append("Hospital network status is unknown; set it before deciding")
 
@@ -179,14 +204,14 @@ def adjudicate(
         decision = Decision.QUERY
     elif payable <= 0:
         decision = Decision.REJECT
-    elif ratio is None and not steps and payable >= billed * APPROVE_MIN_SHARE:
+    elif not is_above_limit and not steps and payable >= billed * APPROVE_MIN_SHARE:
         decision = Decision.APPROVE
     else:
         decision = Decision.PARTIAL
 
     clauses = {line.clause for line in lines if line.clause != "2.1"} | {s.clause for s in steps}
     parts = [*fraud_reasons, *(step.reason for step in steps)]
-    if ratio is not None and not waiting:
+    if is_above_limit and not blocked:
         parts.append("Room rent above the daily limit (clauses 4.1, 4.2)")
     summary = "; ".join(parts) or "Payable as per policy"
     label = "Day-care" if is_daycare else "Inpatient"

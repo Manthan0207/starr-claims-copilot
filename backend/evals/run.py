@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("DATABASE_URL", "unused")
-os.environ.setdefault("APP_SECRET", "unused")
+os.environ.setdefault("APP_SECRET", "unused-by-the-evaluation-report-0000")
 # The report measures OCR and rules only, so it gives the same result on every run.
 os.environ["GEMINI_API_KEY"] = ""
 

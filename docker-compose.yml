@@ -28,6 +28,7 @@ services:
       # Leave empty to keep every document inside the network.
       GEMINI_API_KEY: ${ONPREM_GEMINI_API_KEY:-}
       ENABLE_EVAL_HOOK: ${ENABLE_EVAL_HOOK:-false}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
       WORKER_MODE: thread
     volumes:
       - files:/srv/.data

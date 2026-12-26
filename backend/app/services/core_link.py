@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.core.soap import CoreClient, PolicyNotFoundError
 from app.db import transaction
 from app.rules.models import Policy
-from app.services import audit
+from app.services import audit, jobs
 from app.services.jobs import PermanentError
 from app.services.serialise import plain, policy_from_json, policy_to_json
 
@@ -103,15 +103,17 @@ def push_decision(job: dict[str, Any]) -> None:
             " join claims c on c.id = d.claim_id where o.decision_id = %s",
             (decision_id,),
         ).fetchone()
-    if row is None or row["status"] == "confirmed":
+    if row is None or row["status"] in ("confirmed", "superseded"):
+        return
+    if not row["is_latest"]:
+        # Sending it now could replace the newer amount in the core system.
+        _update(decision_id, "superseded", "", "")
         return
     core = get_core()
     sent = core.submit_decision(
         row["claim_ref"], row["decision"], row["payable_amount"], row["reason"], row["request_id"]
     )
     _update(decision_id, "sent", sent.reference_number, sent.status)
-    if not row["is_latest"]:
-        return
     stored = core.get_claim_status(row["claim_ref"])
     same = stored.reference_number == sent.reference_number and (
         not stored.payable_amount or round(float(stored.payable_amount)) == row["payable_amount"]
@@ -135,3 +137,18 @@ def _update(decision_id: str, status: str, reference: str, core_status: str) -> 
             " last_error = null, updated_at = now() where decision_id = %s",
             (status, reference, core_status, decision_id),
         )
+
+
+def requeue_unsent() -> int:
+    """Send again every decision that never got through and has no open job."""
+    with transaction() as db:
+        unsent = db.execute(
+            "update core_outbox o set status = 'pending' where status in ('failed', 'pending')"
+            " and not exists (select 1 from jobs j where j.kind = 'push_core'"
+            "   and j.status in ('queued', 'running')"
+            "   and j.payload->>'decision_id' = o.decision_id::text)"
+            " returning decision_id, claim_id"
+        ).fetchall()
+        for row in unsent:
+            jobs.enqueue(db, "push_core", row["claim_id"], decision_id=str(row["decision_id"]))
+    return len(unsent)

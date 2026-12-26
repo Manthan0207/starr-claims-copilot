@@ -1,12 +1,14 @@
 """Asks the vision model to read a page that OCR could not read with confidence."""
 
+import re
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from app.extraction.models import BillItem, Box, DocType, Field, PageData
 from app.extraction.parse import problems
 from app.extraction.text import clean_diagnosis, find_date
-from app.llm.gemini import Image, ask
+from app.llm.gemini import Image, ModelUnavailableError, ask
 
 WHOLE_PAGE: Box = (0.0, 0.0, 1.0, 1.0)
 CONFIDENCE = 0.8
@@ -70,7 +72,15 @@ def read_with_model(image: Image, claim_id: str | None) -> PageData:
         schema=_SCHEMA,
         images=(image,),
         claim_id=claim_id,
+        waits=(3, 10, 25),
     )
+    try:
+        return _to_page(answer)
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+        raise ModelUnavailableError("The answer did not follow the format") from error
+
+
+def _to_page(answer: dict[str, Any]) -> PageData:
     fields: dict[str, Field] = {}
 
     def add(name: str, value: object) -> None:
@@ -86,8 +96,13 @@ def read_with_model(image: Image, claim_id: str | None) -> PageData:
         diagnosis, code = clean_diagnosis(fields["diagnosis"].value)
         add("diagnosis", diagnosis.capitalize())
         add("diagnosis_code", code)
+    if "age" in fields:
+        found = re.search(r"\d{1,3}", fields.pop("age").value)
+        add("age", found and found[0])
     for name in _NUMBERS:
         add(name, _decimal(answer.get(name)))
+    if "room_days" in fields:
+        add("room_days", max(int(Decimal(fields["room_days"].value)), 1))
     items = tuple(
         BillItem(item["description"], amount, WHOLE_PAGE, CONFIDENCE)
         for item in answer["items"]

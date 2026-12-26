@@ -536,6 +536,13 @@ progress {
   border-radius: 6px;
 }
 
+.page-issue {
+  margin: 0;
+  padding: 0.45rem 0.7rem;
+  background: #fdf3dc;
+  color: #6b4a00;
+}
+
 .network {
   display: flex;
   justify-content: space-between;
@@ -544,6 +551,22 @@ progress {
   gap: 0.5rem;
   padding: 0.7rem 0;
   border-block: 1px solid var(--line);
+}
+
+.choice {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.choice button {
+  padding: 0.35rem 0.7rem;
+}
+
+.choice [aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+  color: var(--brand);
+  font-weight: 600;
 }
 
 .override {

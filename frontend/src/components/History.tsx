@@ -5,6 +5,7 @@ const CORE: Record<string, string> = {
   pending: "Waiting to be sent to the core system",
   sent: "Sent to the core system",
   confirmed: "Confirmed by the core system",
+  superseded: "Not sent, replaced by a newer decision",
   mismatch: "The core system shows a different result",
   failed: "Not sent yet. It will be retried",
 };

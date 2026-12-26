@@ -16,6 +16,8 @@ interface Props {
 }
 
 const PADDING = 0.6;
+// Links are valid for an hour. Reusing one avoids loading the same image on every refresh.
+const LINK_MS = 50 * 60 * 1000;
 
 export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props) {
   const page = pages.find((item) => item.id === pageId) ?? pages[0];
@@ -23,8 +25,15 @@ export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props
   const [showAll, setShowAll] = useState(false);
   const [failed, setFailed] = useState(false);
   const mark = useRef<HTMLDivElement>(null);
+  const links = useRef(new Map<string, { url: string | null; saved: number }>());
 
-  useEffect(() => setFailed(false), [page?.image_url]);
+  const known = page && links.current.get(page.id);
+  if (page && (!known?.url || failed || Date.now() - known.saved > LINK_MS)) {
+    links.current.set(page.id, { url: page.image_url, saved: Date.now() });
+  }
+  const image = page ? links.current.get(page.id)!.url : null;
+
+  useEffect(() => setFailed(false), [page?.id, page?.image_url]);
   useEffect(() => {
     mark.current?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
   }, [highlight, page?.id]);
@@ -67,10 +76,11 @@ export function DocumentViewer({ pages, highlight, pageId, onSelectPage }: Props
           +
         </button>
       </div>
+      {page.issues.length > 0 && <p className="page-issue">Check this page: {page.issues.join(", ")}</p>}
       <div className="canvas">
         <div className="sheet" style={{ width: `${zoom * 100}%` }}>
-          {page.image_url && !failed ? (
-            <img src={page.image_url} alt={`${words(page.doc_type)} page`} onError={() => setFailed(true)} />
+          {image && !failed ? (
+            <img src={image} alt={`${words(page.doc_type)} page`} onError={() => setFailed(true)} />
           ) : (
             <p className="empty">This page image could not be loaded. Refresh to try again.</p>
           )}

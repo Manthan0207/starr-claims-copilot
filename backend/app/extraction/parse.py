@@ -2,10 +2,12 @@
 
 import re
 from decimal import Decimal
+from itertools import pairwise
 
 from app.extraction.layout import Layout, join_boxes
 from app.extraction.models import BillItem, DocType, Field, PageData, PageText
 from app.extraction.text import clean_diagnosis, find_amount, find_date, split_name, split_words
+from app.rules.categories import mentions_daycare
 
 _ROOM = re.compile(
     r"^(?P<kind>.*?)\s*@\s*(?:Rs|INR|\u20b9)?\.?\s*(?P<rate>[\d,.]+)\s*/?\s*day\D{0,4}(?P<days>\d+)",
@@ -144,7 +146,21 @@ def _parse_bill(reader: _Reader) -> tuple[BillItem, ...]:
     return _bill_items(reader)
 
 
-def _parse_discharge(reader: _Reader, page: PageText) -> None:
+def _daycare_text(reader: _Reader) -> None:
+    """Find the words "day care", also when they are split over two printed lines."""
+    lines = [item.line for item in reader.layout.items]
+    found = next((line for line in lines if mentions_daycare(line.text)), None)
+    if found:
+        reader.fields["daycare_text"] = Field(found.text, found.box, found.score)
+        return
+    for upper, lower in pairwise(lines):
+        if re.search(r"\bday\W*$", upper.text, re.I) and re.match(r"care\b", lower.text):
+            text, box = f"{upper.text} {lower.text}", join_boxes(upper.box, lower.box)
+            reader.fields["daycare_text"] = Field(text, box, min(upper.score, lower.score))
+            return
+
+
+def _parse_discharge(reader: _Reader) -> None:
     _hospital(reader)
     reader.add("patient_name", split_name, "Name", "Patient Name", "Patient")
     reader.add("age", _age, "Age", "Age / Sex")
@@ -159,9 +175,7 @@ def _parse_discharge(reader: _Reader, page: PageText) -> None:
             reader.fields["diagnosis_code"] = Field(code, found[1], found[2])
     reader.add("procedure", split_words, "Procedure")
     reader.add("claim_note", split_words, "Admission type", "Type of admission", "Type")
-    lines = [line for line in page.lines if re.search(r"day\W*care", line.text, re.IGNORECASE)]
-    if lines:
-        reader.fields["daycare_text"] = Field(lines[0].text, lines[0].box, lines[0].score)
+    _daycare_text(reader)
 
 
 def parse_page(page: PageText) -> PageData:
@@ -171,7 +185,7 @@ def parse_page(page: PageText) -> PageData:
     if doc_type is DocType.BILL:
         items = _parse_bill(reader)
     elif doc_type is DocType.DISCHARGE:
-        _parse_discharge(reader, page)
+        _parse_discharge(reader)
     elif doc_type is DocType.ID_CARD:
         reader.add("patient_name", split_name, "Member", "Name")
         reader.policy_number()
@@ -219,6 +233,6 @@ def problems(data: PageData) -> list[str]:
         rooms = [i.amount for i in data.items if "room" in i.description.lower()]
         if rate and days and rooms and sum(rooms) != rate * days:
             issues.append("room rent differs from rate and days")
-        if not rate:
+        if rooms and not rate:
             issues.append("room rate missing")
     return issues

@@ -27,18 +27,21 @@ from app.llm.clauses import explain, rule_citations
 from app.llm.gemini import Image, ModelUnavailableError, is_enabled
 from app.llm.second_look import merge, read_with_model
 from app.policies.library import clauses_for
-from app.rules.engine import adjudicate
-from app.rules.models import Decision, Policy
+from app.rules.engine import adjudicate, claim_type_for
+from app.rules.models import ClaimType, Decision, Policy
 from app.rules.rulesets import RuleSet, ruleset_for
-from app.services import audit, jobs
+from app.services import audit, hospitals, jobs
 from app.services.core_link import cached_policy, push_decision, refresh_policy
 from app.services.fetch import download
 from app.services.jobs import PermanentError, RetryLaterError
 from app.services.serialise import page_from_json, page_to_json, plain, policy_from_json
 from app.services.storage import get_storage
 
-READER_VERSION = "2"
+READER_VERSION = "3"
 GATHER_JOBS = ("read_document", "fetch_policy")
+# The model was needed but did not answer, so this reading is used once and not saved for reuse.
+UNCONFIRMED = "ocr-unconfirmed"
+MAX_CLAIM_PAGES = 120
 
 
 def submit_claim(
@@ -107,6 +110,13 @@ def read_document(job: dict[str, Any]) -> None:
         images = ocr.load_pages(content)
     except ocr.UnreadableFileError as error:
         raise PermanentError(str(error)) from error
+    with transaction() as db:
+        read = db.execute(
+            "select count(*) as n from pages where claim_id = %s and document_id <> %s",
+            (claim_id, document_id),
+        ).fetchone()
+    if read["n"] + len(images) > MAX_CLAIM_PAGES:
+        raise PermanentError(f"The claim has more than {MAX_CLAIM_PAGES} pages")
     for number, image in enumerate(images, start=1):
         if number not in done:
             _read_page(document, digest, number, image)
@@ -149,11 +159,12 @@ def _read_page(document: dict[str, Any], digest: str, number: int, image) -> Non
     get_storage().save(path, jpeg, "image/jpeg")
     elapsed = int((time.monotonic() - started) * 1000)
     with transaction() as db:
-        db.execute(
-            "insert into page_cache (sha256, number, reader_version, payload)"
-            " values (%s, %s, %s, %s) on conflict do nothing",
-            (digest, number, READER_VERSION, Jsonb(payload)),
-        )
+        if payload["reader"] != UNCONFIRMED:
+            db.execute(
+                "insert into page_cache (sha256, number, reader_version, payload)"
+                " values (%s, %s, %s, %s) on conflict do nothing",
+                (digest, number, READER_VERSION, Jsonb(payload)),
+            )
         db.execute(
             "insert into pages (id, document_id, claim_id, number, image_path, doc_type, data,"
             " reader, issues, duration_ms) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
@@ -184,18 +195,19 @@ def read_image(image, jpeg: bytes, claim_id: str | None) -> tuple[PageData, str]
             best = again
         if not problems(best):
             return best, "ocr-detailed"
+    fallback = "ocr-detailed"
     if is_enabled():
         try:
             return merge(best, read_with_model(Image(jpeg), claim_id)), "ocr+model"
         except ModelUnavailableError:
-            pass
+            fallback = UNCONFIRMED
     if best.doc_type is DocType.OTHER:
         # Without the model, a sideways photo can still be read by turning it.
         for rotation in (90, 180, 270):
             turned = parse_page(ocr.read_page(image, rotation=rotation))
             if turned.doc_type is not DocType.OTHER:
-                return turned, "ocr-detailed"
-    return best, "ocr-detailed"
+                return turned, fallback
+    return best, fallback
 
 
 def fetch_policy(job: dict[str, Any]) -> None:
@@ -243,10 +255,13 @@ def _find_duplicates(
 def _manual_result(reason: str, assembled: AssembledClaim) -> dict[str, Any]:
     """Send a claim to an officer when the rules cannot run."""
     admitted = assembled.get("admission_date")
-    version = ruleset_for(date.fromisoformat(admitted) if admitted else date.today()).version
+    rules = ruleset_for(date.fromisoformat(admitted) if admitted else date.today())
+    claim_type = ClaimType.INPATIENT
+    if admitted:
+        claim_type = claim_type_for(to_facts(assembled, network=None), rules)
     return {
-        "ruleset_version": version,
-        "claim_type": "inpatient",
+        "ruleset_version": rules.version,
+        "claim_type": claim_type.value,
         "decision": Decision.QUERY.value,
         "payable_amount": 0,
         "total_billed": plain(assembled.total_billed),
@@ -281,7 +296,25 @@ def evaluate(
     if other_gaps:
         shown = ", ".join(name.replace("_", " ") for name in other_gaps)
         result["notes"].append(f"Not found in the documents: {shown}")
+    result["notes"] += _page_notes(assembled)
     return result
+
+
+def _page_notes(assembled: AssembledClaim) -> list[str]:
+    """Tell the officer which pages could not be read with confidence."""
+    unknown = 0
+    notes = []
+    for reading in assembled.readings:
+        if reading.data.doc_type is DocType.OTHER:
+            unknown += 1
+            continue
+        # A wrong total already has its own signal.
+        issues = [i for i in problems(reading.data) if i != "total differs from lines"]
+        if issues:
+            notes.append(f"Check the {reading.data.doc_type} page: {', '.join(issues)}")
+    if unknown:
+        notes.append(f"{unknown} page(s) not recognised. Check them for bills that were missed")
+    return notes
 
 
 def adjudicate_claim(job: dict[str, Any]) -> None:
@@ -290,8 +323,10 @@ def adjudicate_claim(job: dict[str, Any]) -> None:
 
 def run_adjudication(claim_id: UUID | str, actor: str) -> None:
     with transaction() as db:
+        # One calculation at a time, so two claims with the same bill always see each other.
+        db.execute("select pg_advisory_xact_lock(727402)")
         claim = db.execute("select * from claims where id = %s for update", (claim_id,)).fetchone()
-        if claim is None or claim["status"] == "decided":
+        if claim is None or claim["status"] == "decided" or _is_gathering(db, claim_id):
             return
         row = db.execute(
             "select data from policies where policy_number = %s", (claim["policy_number"],)
@@ -306,6 +341,20 @@ def run_adjudication(claim_id: UUID | str, actor: str) -> None:
             )
         ]
         assembled = assemble(readings, policy)
+        if claim["network"] is None and (hospital := assembled.get("hospital")):
+            claim["network"] = hospitals.network_for(db, hospital)
+            if claim["network"] is not None:
+                db.execute(
+                    "update claims set network = %s, network_source = 'hospital' where id = %s",
+                    (claim["network"], claim_id),
+                )
+                audit.record(
+                    db,
+                    "network_set",
+                    claim_id=claim_id,
+                    after=claim["network"],
+                    source=f"Known status of {hospital}",
+                )
         earlier, later = _find_duplicates(db, claim, assembled)
         signals = find_signals(assembled, policy, earlier)
         result = evaluate(assembled, policy, claim["network"], signals, unreadable)
@@ -351,8 +400,8 @@ def _save_result(
         "missing": list(assembled.missing),
     }
     db.execute(
-        "update claims set status = 'ready', error = null, ready_at = now(), record = %s"
-        " where id = %s",
+        "update claims set status = 'ready', error = null, record = %s,"
+        " ready_at = coalesce(ready_at, now()) where id = %s",
         (Jsonb(record), claim_id),
     )
     audit.record(
@@ -441,6 +490,16 @@ def after_job(db: Connection, job: dict[str, Any], error: Exception | None) -> N
 
 def _fail_claim(db: Connection, claim_id: UUID, message: str) -> None:
     db.execute("update claims set status = 'failed', error = %s where id = %s", (message, claim_id))
+
+
+def _is_gathering(db: Connection, claim_id: UUID | str) -> bool:
+    """True while pages or the policy are still being read, for example after a resubmission."""
+    row = db.execute(
+        "select exists (select 1 from jobs where claim_id = %s"
+        " and status in ('queued', 'running') and kind = any(%s)) as found",
+        (claim_id, list(GATHER_JOBS)),
+    ).fetchone()
+    return row["found"]
 
 
 def _adjudicate_when_gathered(db: Connection, claim_id: UUID) -> None:

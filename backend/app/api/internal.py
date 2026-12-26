@@ -7,12 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from app.api.security import worker_only
 from app.db import transaction
 from app.services import jobs, pipeline
+from app.services.core_link import requeue_unsent
 from app.services.fetch import MAX_BYTES
 from app.services.storage import LocalStorage, StorageError, get_storage
 
 router = APIRouter(prefix="/api", tags=["internal"])
 
 WORKER_SECONDS = 200
+MAX_WORKERS = 3
 
 
 @router.get("/health")
@@ -24,20 +26,17 @@ def health() -> dict[str, Any]:
 
 @router.post("/internal/work", dependencies=[Depends(worker_only)])
 def work() -> dict[str, int]:
+    # The workers already running also take new jobs, so extra ones would only use memory.
+    if jobs.running_count() >= MAX_WORKERS:
+        return {"jobs": 0}
     return {"jobs": pipeline.run_worker(WORKER_SECONDS)}
 
 
 @router.get("/internal/daily", dependencies=[Depends(worker_only)])
 def daily() -> dict[str, int]:
     """Retry decisions that never reached the core, and keep the database awake."""
-    with transaction() as db:
-        unsent = db.execute(
-            "update core_outbox set status = 'pending' where status = 'failed'"
-            " returning decision_id, claim_id"
-        ).fetchall()
-        for row in unsent:
-            jobs.enqueue(db, "push_core", row["claim_id"], decision_id=str(row["decision_id"]))
-    return {"requeued": len(unsent), "jobs": pipeline.run_worker(WORKER_SECONDS)}
+    requeued = requeue_unsent()
+    return {"requeued": requeued, "jobs": pipeline.run_worker(WORKER_SECONDS)}
 
 
 def _local_storage(action: str, path: str, expires: int, signature: str) -> LocalStorage:

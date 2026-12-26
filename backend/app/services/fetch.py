@@ -26,11 +26,20 @@ def check_public_url(url: str) -> None:
             raise PermanentError("File link points to a private address")
 
 
+def _check_peer(response: httpx.Response) -> None:
+    """Check the address we really connected to, in case the host name changed its answer."""
+    stream = response.extensions.get("network_stream")
+    peer = stream.get_extra_info("server_addr") if stream else None
+    if peer and not ipaddress.ip_address(peer[0]).is_global:
+        raise PermanentError("File link points to a private address")
+
+
 def download(url: str) -> bytes:
     with httpx.Client(timeout=30, follow_redirects=False) as http:
         for _ in range(MAX_REDIRECTS + 1):
             check_public_url(url)
             with http.stream("GET", url) as response:
+                _check_peer(response)
                 if response.is_redirect:
                     url = urljoin(url, response.headers["location"])
                     continue

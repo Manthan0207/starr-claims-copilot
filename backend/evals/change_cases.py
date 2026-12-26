@@ -1,6 +1,6 @@
 """Our own claims for the 2027 change request, drawn as tilted scans and photos.
 
-Expected amounts are worked out by hand in each `why`, not by the rules engine.
+Each `why` shows how the expected amount was worked out without the rules engine.
 """
 
 import io

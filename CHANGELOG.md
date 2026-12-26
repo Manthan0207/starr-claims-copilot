@@ -9,7 +9,7 @@
 - **Day-care claim type.** A claim is day-care when the discharge summary says "day care" or "day-care", or when admission and discharge are on the same date. The room limit and its proportionate cut do not apply. Non-payable items, waiting periods, the cataract sub-limit and co-pay still do.
 - **Non-network co-pay.** A hospital outside the network adds a 15% co-pay after all other deductions. It is added to any age or plan co-pay, and the total is never above 30%.
 - **Test hook.** The result now includes `claim_type`: `inpatient` or `daycare`. Nothing else changed.
-- **Workbench.** The claim type is shown on the claim and in the decision reason. The officer can set the hospital's network status, and must do so before paying a 2027 claim when it is unknown.
+- **Workbench.** The claim type is shown on the claim and in the decision reason. The hospital's network status comes from the claim, or from what an officer set earlier for that hospital. When it is unknown, the officer must set it before paying a 2027 claim.
 - **Tests and evaluations.** Added unit tests, including the 31 December and 1 January cut-off, and 14 new evaluation cases.
 
 ### Why

@@ -48,9 +48,20 @@ def enqueue(db: Connection, kind: str, claim_id: UUID | str, **payload: Any) -> 
 
 
 def cancel_open(db: Connection, claim_id: UUID | str) -> None:
+    """Drop unfinished reading work. Decisions on their way to the core are kept."""
     db.execute(
-        "delete from jobs where claim_id = %s and status in ('queued', 'running')", (claim_id,)
+        "delete from jobs where claim_id = %s and status in ('queued', 'running')"
+        " and kind <> 'push_core'",
+        (claim_id,),
     )
+
+
+def running_count() -> int:
+    with transaction() as db:
+        row = db.execute(
+            "select count(*) as n from jobs where status = 'running' and locked_until > now()"
+        ).fetchone()
+    return row["n"]
 
 
 def _take() -> dict[str, Any] | None:
@@ -92,6 +103,8 @@ def _finish(job: dict[str, Any], error: Exception | None, on_finished: OnFinishe
         delay = 60 * job["attempts"] + random.randint(0, 60)
     message = f"{type(error).__name__}: {error}"[:500] if error else None
     with transaction() as db:
+        # Lock the claim before the job, in the same order as a resubmission.
+        db.execute("select 1 from claims where id = %s for update", (job["claim_id"],))
         row = db.execute(
             """
             update jobs set status = %s, last_error = %s, locked_until = null,

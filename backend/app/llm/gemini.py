@@ -40,8 +40,12 @@ def ask(
     images: tuple[Image, ...] = (),
     claim_id: str | None = None,
     timeout: float = 40,
+    waits: tuple[float, ...] = (2, 4),
 ) -> Any:
-    """Return parsed JSON when a schema is given, otherwise text."""
+    """Return parsed JSON when a schema is given, otherwise text.
+
+    `waits` holds the seconds to wait before each repeat when the model is busy.
+    """
     if not is_enabled():
         raise ModelUnavailableError("No API key")
     settings = get_settings()
@@ -61,7 +65,7 @@ def ask(
     usage: dict[str, int] = {}
     succeeded = False
     try:
-        data = _post(body, timeout)
+        data = _post(body, timeout, waits)
         usage = data.get("usageMetadata", {})
         answer = data["candidates"][0]["content"]["parts"]
         text = "".join(part.get("text", "") for part in answer if not part.get("thought"))
@@ -89,14 +93,14 @@ def ask(
             )
 
 
-def _post(body: dict[str, Any], timeout: float) -> dict[str, Any]:
+def _post(body: dict[str, Any], timeout: float, waits: tuple[float, ...]) -> dict[str, Any]:
     settings = get_settings()
     headers = {"x-goog-api-key": settings.gemini_api_key.get_secret_value()}
     url = URL.format(model=settings.gemini_model)
-    for attempt in range(3):
+    for wait in (*waits, None):
         response = httpx.post(url, json=body, headers=headers, timeout=timeout)
-        if response.status_code not in (429, 500, 503) or attempt == 2:
+        if response.status_code not in (429, 500, 503) or wait is None:
             break
-        time.sleep(2 * (attempt + 1))
+        time.sleep(wait)
     response.raise_for_status()
     return response.json()

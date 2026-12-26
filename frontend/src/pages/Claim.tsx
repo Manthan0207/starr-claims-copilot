@@ -31,13 +31,20 @@ const FIELDS = [
 const LOW_CONFIDENCE = 0.85;
 const TABS = ["Calculation", "Extracted data", "Policy clauses", "Ask", "History"] as const;
 
+/** Refresh often only while something is still changing. */
+function refreshInterval(data: ClaimDetail | null): number {
+  if (!data || data.claim.status === "queued" || data.claim.status === "processing") return 4000;
+  const isSending = data.decisions.some((item) => item.core_status === "pending" || item.core_status === "sent");
+  return isSending || !data.adjudication?.explanation ? 6000 : 30000;
+}
+
 export function Claim({ user }: { user: User }) {
   const { id } = useParams();
   return <ClaimView key={id} id={id!} user={user} />;
 }
 
 function ClaimView({ id, user }: { id: string; user: User }) {
-  const { data, error, reload } = useData<ClaimDetail>(`/claims/${id}`, 4000);
+  const { data, error, reload } = useData<ClaimDetail>(`/claims/${id}`, refreshInterval);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Calculation");
   const [pageId, setPageId] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<Highlight | null>(null);
@@ -132,7 +139,7 @@ function ClaimView({ id, user }: { id: string; user: User }) {
                 ))}
                 <NetworkChoice detail={data} onChange={(network) => act("/network", "PUT", { network })} />
                 {data.decisions.length > 0 && <DecisionList decisions={data.decisions} />}
-                {(claim.status !== "decided" || user.role === "lead") && (
+                {(claim.status !== "decided" || user.role === "lead" || data.decisions[0]?.decision === "query") && (
                   <DecisionForm key={adjudication.id + claim.status} detail={data} onDone={reload} />
                 )}
               </section>
@@ -197,7 +204,7 @@ function evidence(detail: ClaimDetail, flag: string, pageId: string): Highlight 
 
 function NetworkChoice({ detail, onChange }: { detail: ClaimDetail; onChange: (network: boolean) => void }) {
   const { network, network_source: source, status } = detail.claim;
-  const text = network === null ? "Not known" : network ? "Network hospital" : "Non-network hospital";
+  const text = network === null ? "Network status not known" : network ? "Network hospital" : "Non-network hospital";
   return (
     <div className="network">
       <div>
@@ -207,13 +214,14 @@ function NetworkChoice({ detail, onChange }: { detail: ClaimDetail; onChange: (n
         <span>
           {text}
           {source === "officer" && " (set by an officer)"}
+          {source === "hospital" && " (known from an earlier claim)"}
           {detail.adjudication?.result.ruleset_version === "2026.1" && (
             <small>Affects co-pay only for admissions from 1 Jan 2027</small>
           )}
         </span>
       </div>
       {status === "ready" && (
-        <div className="tabs" role="group" aria-label="Hospital network">
+        <div className="choice" role="group" aria-label="Hospital network">
           <button aria-pressed={network === true} onClick={() => network !== true && onChange(true)}>
             Network
           </button>

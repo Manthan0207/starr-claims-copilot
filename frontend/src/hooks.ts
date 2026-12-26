@@ -1,36 +1,44 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
 
-/** Load data and refresh it on a timer while the tab is visible. */
-export function useData<T>(path: string, refreshMs?: number) {
+/** Load data and refresh it on a timer while the tab is visible. The interval can depend on the data. */
+export function useData<T>(path: string, refresh?: number | ((data: T | null) => number)) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
-  const latest = useRef(0);
+  const sent = useRef(0);
+  const shown = useRef(0);
+  const waiting = useRef(0);
+  const refreshMs = typeof refresh === "function" ? refresh(data) : refresh;
 
   const load = useCallback(async () => {
-    const request = ++latest.current;
+    const request = ++sent.current;
+    waiting.current++;
     try {
       const result = await api<T>(path);
-      if (request === latest.current) {
+      // A slow answer still counts, unless a newer one is already on the screen.
+      if (request > shown.current) {
+        shown.current = request;
         setData(result);
         setError("");
       }
     } catch (caught) {
-      if (request === latest.current) setError((caught as ApiError).message);
+      if (request > shown.current) setError((caught as ApiError).message);
+    } finally {
+      waiting.current--;
     }
   }, [path]);
 
   useEffect(() => {
     void load();
     return () => {
-      latest.current++;
+      shown.current = sent.current;
     };
   }, [load]);
 
   useEffect(() => {
     if (!refreshMs) return;
     const timer = setInterval(() => {
-      if (!document.hidden) void load();
+      if (!document.hidden && waiting.current === 0) void load();
     }, refreshMs);
     return () => clearInterval(timer);
   }, [load, refreshMs]);

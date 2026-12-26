@@ -84,7 +84,7 @@ export function DecisionForm({ detail, onDone }: Props) {
           <input
             type="number"
             min={0}
-            max={Math.floor(result.total_billed)}
+            max={Math.max(Math.floor(result.total_billed), result.payable_amount)}
             step={1}
             value={decision === "reject" ? "0" : amount}
             disabled={decision === "reject"}

@@ -240,6 +240,15 @@ def test_unknown_network_must_be_set_before_paying(client, files):
     )
     assert pay().status_code == 201
 
+    # The next claim from the same hospital does not ask again.
+    other = {**day, "number": "APO/2027/20002", "discharged": "2027-02-04"}
+    result = finish(
+        client, submit(client, files, "CLM2", network=None, bill=other, discharge=other)
+    )
+    saved = next(c for c in client.get("/api/claims").json() if c["claim_ref"] == "CLM2")
+    assert saved["network"] is False
+    assert result["result"]["payable_amount"] == 10_500
+
 
 def test_audit_log_cannot_be_changed(client, files, db):
     submit(client, files)
@@ -286,3 +295,97 @@ def test_reports_load(client, files):
     metrics = client.get("/api/metrics").json()
     assert metrics["totals"]["claims"] == 1
     assert json.dumps(client.get("/api/audit").json())
+
+
+def test_resubmitted_claim_is_not_calculated_before_its_pages_are_read(client, files, db):
+    url = submit(client, files)
+    claim_id = url.rsplit("/", 1)[-1]
+    pipeline.run_adjudication(claim_id, actor="test")
+    assert client.get(url).json()["status"] == "queued"
+    assert finish(client, url)["result"]["payable_amount"] > 0
+
+
+def test_page_is_read_again_when_the_model_was_busy(client, files, db, monkeypatch):
+    def busy(*args):
+        raise ModelUnavailableError("busy")
+
+    monkeypatch.setattr(pipeline, "is_enabled", lambda: True)
+    monkeypatch.setattr(pipeline, "read_with_model", busy)
+    files_before = {"total": "99,999.00"}
+    finish(client, submit(client, files, bill=files_before))
+    with db() as connection:
+        saved = connection.execute("select payload->>'reader' as reader from page_cache").fetchall()
+        readers = connection.execute("select reader from pages").fetchall()
+    assert {row["reader"] for row in saved} == {"ocr"}
+    assert pipeline.UNCONFIRMED in {row["reader"] for row in readers}
+
+
+def test_unrecognised_page_is_pointed_out(client, files):
+    log_in(client)
+    link = "https://files.test/CLM1/other.pdf"
+    submit(client, files)
+    files[link] = [("Hospital canteen menu",)]
+    body = {
+        "claim_id": "CLM1",
+        "policy_number": "STH2400001",
+        "files": [*files],
+        "network": True,
+    }
+    finish(client, client.post("/api/eval/claims", json=body).json()["status_url"])
+    claim_id = client.get("/api/claims").json()[0]["id"]
+    notes = client.get(f"/api/claims/{claim_id}").json()["adjudication"]["result"]["notes"]
+    assert any("not recognised" in note for note in notes)
+
+
+def _decide(client, claim_id, decision, amount, reason="Checked with the hospital"):
+    found = client.get(f"/api/claims/{claim_id}").json()["adjudication"]
+    body = {
+        "adjudication_id": found["id"],
+        "decision": decision,
+        "payable_amount": amount,
+        "reason": reason,
+    }
+    return client.post(f"/api/claims/{claim_id}/decision", json=body)
+
+
+def test_old_decision_is_never_sent_after_a_newer_one(client, files, db, core):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim_id = client.get("/api/claims").json()[0]["id"]
+    assert _decide(client, claim_id, "query", 100).status_code == 201
+    # The officer who asked for an investigation can record its result.
+    assert _decide(client, claim_id, "partial", 200).status_code == 201
+    assert _decide(client, claim_id, "partial", 300).status_code == 403
+    pipeline.run_worker(30)
+    assert [sent[2] for sent in core.sent.values()] == [200]
+    with db() as connection:
+        rows = connection.execute("select status from core_outbox order by updated_at").fetchall()
+    assert {row["status"] for row in rows} == {"superseded", "confirmed"}
+
+
+def test_resubmission_keeps_a_decision_on_its_way_to_the_core(client, files, core):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim_id = client.get("/api/claims").json()[0]["id"]
+    assert _decide(client, claim_id, "partial", 200).status_code == 201
+    finish(client, submit(client, files))
+    assert len(core.sent) == 1
+
+
+def test_lost_decisions_are_sent_again(client, files, db, core):
+    log_in(client)
+    finish(client, submit(client, files))
+    claim_id = client.get("/api/claims").json()[0]["id"]
+    _decide(client, claim_id, "partial", 200)
+    with db() as connection:
+        connection.execute("delete from jobs where kind = 'push_core'")
+    assert core_link.requeue_unsent() == 1
+    assert core_link.requeue_unsent() == 0
+    pipeline.run_worker(30)
+    assert len(core.sent) == 1
+
+
+def test_password_guessing_is_stopped(client):
+    guess = {"email": "officer@test", "password": "wrong"}
+    codes = [client.post("/api/auth/login", json=guess).status_code for _ in range(11)]
+    assert codes == [401] * 10 + [429]
