@@ -1,0 +1,80 @@
+"""Local OCR. Documents never leave the server in this step."""
+
+import io
+import os
+import threading
+
+import numpy as np
+import pymupdf
+from PIL import Image, ImageOps
+
+from app.extraction.models import PageText, TextLine
+
+STANDARD_SIZE = 1100
+DETAILED_SIZE = 1800
+MAX_PAGES = 40
+
+Image.MAX_IMAGE_PIXELS = 60_000_000
+_lock = threading.Lock()
+_engine = None
+
+
+class UnreadableFileError(ValueError):
+    """The file is not a supported document."""
+
+
+def _get_engine():
+    global _engine
+    with _lock:
+        if _engine is None:
+            from rapidocr_onnxruntime import RapidOCR
+
+            threads = int(os.getenv("OCR_THREADS", "2"))
+            _engine = RapidOCR(intra_op_num_threads=threads, inter_op_num_threads=1)
+        return _engine
+
+
+def load_pages(content: bytes) -> list[Image.Image]:
+    """Turn a PDF or photo into upright RGB page images."""
+    try:
+        if content[:1024].lstrip().startswith(b"%PDF"):
+            with pymupdf.open(stream=content, filetype="pdf") as document:
+                if document.page_count > MAX_PAGES:
+                    raise UnreadableFileError(f"More than {MAX_PAGES} pages")
+                return [_render(page) for page in document]
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(content)))
+        image = image.convert("RGB")
+        image.thumbnail((DETAILED_SIZE, DETAILED_SIZE))
+        return [image]
+    except UnreadableFileError:
+        raise
+    except Exception as error:
+        raise UnreadableFileError("File is not a readable PDF or image") from error
+
+
+def _render(page: pymupdf.Page) -> Image.Image:
+    zoom = DETAILED_SIZE / max(page.rect.width, page.rect.height)
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
+    return Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+
+
+def to_jpeg(image: Image.Image) -> bytes:
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=82)
+    return buffer.getvalue()
+
+
+def read_page(image: Image.Image, *, detailed: bool = False, rotation: int = 0) -> PageText:
+    if rotation:
+        image = image.rotate(rotation, expand=True)
+    size = DETAILED_SIZE if detailed else STANDARD_SIZE
+    page = image.copy()
+    page.thumbnail((size, size))
+    result, _ = _get_engine()(np.asarray(page)[:, :, ::-1], use_cls=False)
+    width, height = page.size
+    lines = []
+    for corners, text, score in result or []:
+        xs, ys = [p[0] / width for p in corners], [p[1] / height for p in corners]
+        box = (min(xs), min(ys), max(xs), max(ys))
+        lines.append(TextLine(text.strip(), box, round(float(score), 3)))
+    return PageText(tuple(lines), width, height, rotation)

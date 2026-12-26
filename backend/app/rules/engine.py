@@ -1,0 +1,196 @@
+"""Deterministic adjudication. No model output can change an amount here."""
+
+import calendar
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from app.rules import categories as cat
+from app.rules.models import (
+    Adjudication,
+    ClaimFacts,
+    ClaimType,
+    Decision,
+    LineResult,
+    Policy,
+    RoomStay,
+    Step,
+)
+from app.rules.rulesets import PLAN_TERMS, PlanTerms, RuleSet, ruleset_for
+
+INITIAL_WAITING_DAYS = 30
+SPECIFIC_WAITING_MONTHS = 24
+# Small non-payable items alone do not turn an approval into a part payment.
+APPROVE_MIN_SHARE = Decimal("0.95")
+
+
+def rupees(amount: Decimal) -> int:
+    return int(amount.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+def money(amount: Decimal | int) -> str:
+    """Format with Indian digit grouping."""
+    digits = str(rupees(Decimal(amount)))
+    head, tail = digits[:-3], digits[-3:]
+    groups = []
+    while head:
+        groups.insert(0, head[-2:])
+        head = head[:-2]
+    return "INR " + ",".join([*groups, tail])
+
+
+def add_months(start: date, months: int) -> date:
+    index = start.month - 1 + months
+    year, month = start.year + index // 12, index % 12 + 1
+    return date(year, month, min(start.day, calendar.monthrange(year, month)[1]))
+
+
+def age_on(date_of_birth: date, day: date) -> int:
+    had_birthday = (day.month, day.day) >= (date_of_birth.month, date_of_birth.day)
+    return day.year - date_of_birth.year - (0 if had_birthday else 1)
+
+
+def claim_type_for(facts: ClaimFacts, rules: RuleSet) -> ClaimType:
+    if not rules.daycare:
+        return ClaimType.INPATIENT
+    same_day = facts.discharge_date == facts.admission_date
+    if same_day or cat.mentions_daycare(facts.discharge_text):
+        return ClaimType.DAYCARE
+    return ClaimType.INPATIENT
+
+
+def waiting_period(policy: Policy, facts: ClaimFacts) -> tuple[str, str] | None:
+    """Return the clause and reason when a waiting period blocks the claim."""
+    start, admitted = policy.first_policy_start, facts.admission_date
+    if admitted < start:
+        return "3.1", f"Admission is before the policy started on {start.isoformat()}"
+    if admitted < start + timedelta(days=INITIAL_WAITING_DAYS) and not cat.is_accident(
+        facts.diagnosis
+    ):
+        return "3.1", f"Admitted within 30 days of the policy start on {start.isoformat()}"
+    condition = cat.specific_waiting_condition(facts.diagnosis, facts.procedure)
+    ends = add_months(start, SPECIFIC_WAITING_MONTHS)
+    if condition and admitted < ends:
+        return "3.2", f"24-month waiting period for {condition} ends on {ends.isoformat()}"
+    return None
+
+
+def _line_result(
+    description: str,
+    billed: Decimal,
+    room: RoomStay | None,
+    limit: Decimal,
+    ratio: Decimal | None,
+) -> LineResult:
+    category = cat.categorise(description)
+    if category in cat.NON_PAYABLE:
+        return LineResult(description, category, billed, 0, "Non-payable item", "5.1")
+    if ratio is not None and room is not None:
+        if category == cat.ROOM:
+            payable = rupees(min(billed, limit * room.days))
+            reason = f"Room limit {money(limit)} per day for {room.days} day(s)"
+            return LineResult(description, category, billed, payable, reason, "4.1")
+        if category in cat.PROPORTIONATE:
+            reason = (
+                f"Reduced in the ratio {money(limit)} / {money(room.rate_per_day)}"
+                " because the room is above the limit"
+            )
+            return LineResult(description, category, billed, rupees(billed * ratio), reason, "4.2")
+    reason = "Payable in full"
+    if category == cat.OTHER:
+        reason = "Payable in full; item not in the standard list, please check"
+    return LineResult(description, category, billed, rupees(billed), reason, "2.1")
+
+
+def _copay(
+    terms: PlanTerms, rules: RuleSet, policy: Policy, facts: ClaimFacts
+) -> tuple[int, str, str]:
+    """Return the total percent, the clauses and a readable explanation."""
+    member = terms.member_copay(age_on(policy.date_of_birth, facts.admission_date))
+    outside = rules.non_network_copay if facts.network is False else 0
+    total = min(member + outside, rules.copay_cap)
+    if not outside:
+        return total, "6.1", f"Co-pay {total}% (clause 6.1)"
+    detail = f"{member}% policy + {outside}% non-network" if member else "non-network hospital"
+    capped = f", capped at {rules.copay_cap}%" if member + outside > rules.copay_cap else ""
+    return total, "6.1" if member else "CR-2027", f"Co-pay {total}% ({detail}{capped})"
+
+
+def adjudicate(
+    policy: Policy, facts: ClaimFacts, fraud_reasons: tuple[str, ...] = ()
+) -> Adjudication:
+    rules = ruleset_for(facts.admission_date)
+    terms = PLAN_TERMS[policy.plan]
+    claim_type = claim_type_for(facts, rules)
+    is_daycare = claim_type is ClaimType.DAYCARE
+    billed = sum((line.amount for line in facts.lines), Decimal(0))
+    steps: list[Step] = []
+    notes: list[str] = []
+
+    limit = terms.daily_limit(policy.sum_insured, bool(facts.room and facts.room.is_icu))
+    ratio = None
+    if facts.room and not is_daycare and facts.room.rate_per_day > limit:
+        ratio = limit / facts.room.rate_per_day
+    lines = tuple(
+        _line_result(line.description, line.amount, facts.room, limit, ratio)
+        for line in facts.lines
+    )
+    payable = sum(line.payable for line in lines)
+
+    def apply(code: str, clause: str, new_amount: int, reason: str) -> None:
+        nonlocal payable
+        steps.append(Step(code, clause, payable, new_amount, reason))
+        payable = new_amount
+
+    copay = 0
+    waiting = waiting_period(policy, facts)
+    if waiting:
+        clause, reason = waiting
+        apply("waiting_period", clause, 0, f"{reason} (clause {clause})")
+    else:
+        if cat.is_cataract(facts.diagnosis, facts.procedure) and payable > terms.cataract_limit:
+            reason = f"Cataract sub-limit {money(terms.cataract_limit)} (clause 4.3)"
+            apply("cataract_limit", "4.3", terms.cataract_limit, reason)
+        if payable > policy.sum_insured:
+            reason = f"Sum insured {money(policy.sum_insured)} (clause 1.3)"
+            apply("sum_insured", "1.3", policy.sum_insured, reason)
+        copay, copay_clause, copay_reason = _copay(terms, rules, policy, facts)
+        if copay:
+            after = rupees(Decimal(payable) * (100 - copay) / 100)
+            apply("copay", copay_clause, after, copay_reason)
+
+    if is_daycare:
+        notes.append("Day-care claim: room limit and proportionate deduction do not apply")
+        if not cat.is_listed_daycare_procedure(facts.diagnosis, facts.procedure):
+            notes.append("Procedure is not on the day-care list, please check")
+    if rules.non_network_copay and facts.network is None:
+        notes.append("Hospital network status is unknown; set it before deciding")
+
+    if fraud_reasons:
+        decision = Decision.QUERY
+    elif payable <= 0:
+        decision = Decision.REJECT
+    elif ratio is None and not steps and payable >= billed * APPROVE_MIN_SHARE:
+        decision = Decision.APPROVE
+    else:
+        decision = Decision.PARTIAL
+
+    clauses = {line.clause for line in lines if line.clause != "2.1"} | {s.clause for s in steps}
+    parts = [*fraud_reasons, *(step.reason for step in steps)]
+    if ratio is not None and not waiting:
+        parts.append("Room rent above the daily limit (clauses 4.1, 4.2)")
+    summary = "; ".join(parts) or "Payable as per policy"
+    label = "Day-care" if is_daycare else "Inpatient"
+
+    return Adjudication(
+        ruleset_version=rules.version,
+        claim_type=claim_type,
+        decision=decision,
+        payable_amount=payable,
+        total_billed=billed,
+        lines=lines,
+        steps=tuple(steps),
+        clauses=tuple(sorted(clauses)),
+        reason=f"{label} claim: {summary}",
+        copay_percent=copay,
+        notes=tuple(notes),
+    )

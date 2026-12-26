@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv/
+node_modules/
+__pycache__/
+.vercel/
+dist/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+.data/
+*.log

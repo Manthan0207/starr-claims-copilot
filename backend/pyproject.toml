@@ -1,0 +1,40 @@
+[project]
+name = "starr-claims-backend"
+version = "1.0.0"
+description = "Claims copilot API, worker and rules engine for Starr Health"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "lxml>=5.3",
+    "numpy>=1.26",
+    "onnxruntime>=1.19",
+    "opencv-python-headless>=4.10",
+    "pillow>=10.4",
+    "psycopg[binary,pool]>=3.2",
+    "pydantic-settings>=2.5",
+    "pymupdf>=1.24",
+    "rapidfuzz>=3.9",
+    "rapidocr-onnxruntime==1.4.4",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "ruff>=0.6", "uvicorn>=0.30"]
+
+[tool.uv]
+# The headless OpenCV build replaces the desktop one, which needs system graphics libraries.
+override-dependencies = ["opencv-python; sys_platform == 'never'"]
+
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
