@@ -1225,6 +1225,7 @@ dependencies = [
     { name = "pypdfium2" },
     { name = "rapidfuzz" },
     { name = "rapidocr-onnxruntime" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -1232,7 +1233,6 @@ dev = [
     { name = "pixeltable-pgserver" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -1249,6 +1249,7 @@ requires-dist = [
     { name = "pypdfium2", specifier = ">=4.30" },
     { name = "rapidfuzz", specifier = ">=3.9" },
     { name = "rapidocr-onnxruntime", specifier = "==1.4.4" },
+    { name = "uvicorn", specifier = ">=0.35" },
 ]
 
 [package.metadata.requires-dev]
@@ -1256,7 +1257,6 @@ dev = [
     { name = "pixeltable-pgserver", specifier = ">=0.7.2" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "ruff", specifier = ">=0.6" },
-    { name = "uvicorn", specifier = ">=0.30" },
 ]
 
 [[package]]

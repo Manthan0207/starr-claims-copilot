@@ -16,6 +16,7 @@ dependencies = [
     "pypdfium2>=4.30",
     "rapidfuzz>=3.9",
     "rapidocr-onnxruntime==1.4.4",
+    "uvicorn>=0.35",
 ]
 
 [dependency-groups]
@@ -23,7 +24,6 @@ dev = [
     "pixeltable-pgserver>=0.7.2",
     "pytest>=8.3",
     "ruff>=0.6",
-    "uvicorn>=0.30",
 ]
 
 [tool.uv]
