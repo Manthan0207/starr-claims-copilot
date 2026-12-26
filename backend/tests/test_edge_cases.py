@@ -1,10 +1,13 @@
 """Unusual wording and diagnoses that the client's sample claims do not contain."""
 
+from dataclasses import asdict
 from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 
+from app.llm import clauses
+from app.policies.library import clauses_for
 from app.rules.categories import categorise, is_accident, mentions_daycare
 from app.rules.engine import adjudicate, waiting_period
 from app.rules.models import Decision, Plan
@@ -104,3 +107,13 @@ def test_short_stay_and_age_difference_are_pointed_out():
     assert result.payable_amount == 900
     assert "under 24 hours" in result.notes[0]
     assert "core system shows 61" in result.notes[1]
+
+
+def test_points_to_check_leave_out_applied_clauses(monkeypatch):
+    texts = clauses_for(Plan.SMART, date(2026, 10, 2))
+    points = [{"clause": c, "quote": texts[c], "point": "Check this"} for c in ("5.1", "1.1")]
+    monkeypatch.setattr(clauses, "ask", lambda *a, **k: {"clauses": [], "review_points": points})
+    result = adjudicate(make_policy(Plan.SMART), make_facts([("Pharmacy", 900), ("Gloves", 50)]))
+    _, items = clauses.explain(Plan.SMART, date(2026, 10, 2), {}, asdict(result), "claim")
+    assert [item["clause"] for item in items["clauses"]] == ["5.1"]
+    assert [item["clause"] for item in items["review_points"]] == ["1.1"]

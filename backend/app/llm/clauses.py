@@ -103,7 +103,8 @@ def explain(
     }
     # A clause without a verified model quote keeps its rule-based citation.
     clauses = [explained.get(item["clause"], item) for item in fallback]
-    points = [point for point in answer["review_points"][:3] if verified(point)]
+    # Applied clauses are already shown with their amounts.
+    points = [p for p in answer["review_points"] if p["clause"] not in used and verified(p)][:3]
     return ("model" if explained else "rules"), {
         "clauses": list({item["clause"]: item for item in clauses}.values()),
         "review_points": points,
