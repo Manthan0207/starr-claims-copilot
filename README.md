@@ -202,17 +202,18 @@ frontend/src             Officer workbench
 
 ## AI usage log
 
-AI was used heavily, both to build this project and inside it.
-
 **Building it**
 
-| Work | Tool | Use |
+I built this with Claude Code as my coding assistant. I directed the work and tested the result; it wrote the code, tests and documents from the brief and my instructions.
+
+| Part | What I did | What Claude Code did |
 |---|---|---|
-| Planning, code, tests, documents | Claude Code (Claude Opus) | Wrote most of the code, tests and documents from the brief and my instructions |
-| Checking the rules | Claude Code | Compared the policy wordings with the 20 known claims. This settled the rounding; the approve limit is still an assumption |
-| Reviews | Claude Code | Separate reviews of the code and of the rules, including a second calculator written only from the policy documents |
-| Testing | Claude Code | Wrote and ran browser tests, tried unusual and unrelated files, and checked the live site |
-| Expected amounts in the 14 new claims | Claude Code | Worked out from the client's text, without the rules engine |
+| Planning | Set the goals, the coding standards and the free-services-only limit; chose the hosting | Proposed the architecture and the step-by-step plan |
+| Building | Set up the repository, database and API keys; asked for changes as the app grew | Wrote the code, tests and documents |
+| Testing | Tried new claims by hand, including one with missing files | Wrote the automated tests and the 14 new claims for the rule change |
+| Improving | Asked for streamed chat answers, paging, loading indicators and a clearer design; found the claim number field problem | Made the changes and fixed the problems |
+| Security | Asked for repeated security and speed checks | Reviewed the code and fixed what it found |
+| Release | Deployed the app on Vercel | Checked the live site |
 
 **Inside the product**
 
